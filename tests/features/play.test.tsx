@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PlayPanel } from '../../src/features/play/PlayPanel'
 import type { AudioEngine } from '../../src/audio/audioEngine'
 
@@ -12,13 +12,17 @@ function engine(): AudioEngine {
     playEvent: vi.fn(async () => true),
     playBuffer: vi.fn(async () => undefined),
     pause: vi.fn(),
+    resume: vi.fn(async () => undefined),
     seek: vi.fn(),
+    stopInstrument: vi.fn(),
     subscribeErrors: vi.fn(() => () => undefined),
     dispose: vi.fn(),
   }
 }
 
 describe('PlayPanel', () => {
+  afterEach(() => vi.useRealTimers())
+
   it('maps Q/W/E/R/T to the five exact pentatonic degrees', () => {
     const audio = engine()
     const onVisualEvent = vi.fn()
@@ -32,16 +36,49 @@ describe('PlayPanel', () => {
     expect(audio.playEvent).toHaveBeenCalledTimes(5)
   })
 
-  it('selects all six instrument banks with number keys and ignores key repeat', () => {
+  it('maps every accompaniment instrument directly to non-overlapping keys', () => {
     const onVisualEvent = vi.fn()
     render(<PlayPanel audioEngine={engine()} onVisualEvent={onVisualEvent} />)
 
-    fireEvent.keyDown(window, { key: '6' })
-    expect(screen.getByRole('button', { name: /磬/ })).toHaveAttribute('aria-pressed', 'true')
-    fireEvent.keyDown(window, { key: 'q', repeat: true })
-    expect(onVisualEvent).not.toHaveBeenCalled()
-    fireEvent.keyDown(window, { key: 'q' })
-    expect(onVisualEvent.mock.calls[0][0].instrument).toBe('qing')
+    for (const key of ['a', 'z', 'y', 'g', 'b']) {
+      fireEvent.keyDown(window, { key })
+      fireEvent.keyUp(window, { key })
+    }
+
+    expect(onVisualEvent.mock.calls.map(([event]) => event.instrument)).toEqual([
+      'pipa', 'daruan', 'sheng', 'xiao', 'qing',
+    ])
+    expect(screen.getByText('A S D F')).toBeInTheDocument()
+    expect(screen.getByText('Z X C V')).toBeInTheDocument()
+  })
+
+  it('loops a preset phrase while held and reports its exact release duration', () => {
+    vi.useFakeTimers()
+    let now = 10
+    const audio = engine()
+    const onVisualEvent = vi.fn()
+    const onVisualEventEnd = vi.fn()
+    render(
+      <PlayPanel
+        audioEngine={audio}
+        now={() => now}
+        onVisualEvent={onVisualEvent}
+        onVisualEventEnd={onVisualEventEnd}
+      />,
+    )
+
+    fireEvent.keyDown(window, { key: 'a' })
+    vi.advanceTimersByTime(620)
+    expect(audio.playEvent).toHaveBeenCalledTimes(3)
+    expect(onVisualEvent.mock.calls[0][0].instrument).toBe('pipa')
+    expect(onVisualEvent.mock.calls[0][0].visualPreset).toBe('pipa-burst')
+
+    now = 10.72
+    fireEvent.keyUp(window, { key: 'a' })
+    expect(onVisualEventEnd).toHaveBeenCalledWith(expect.any(String), 0.72)
+    const callsAtRelease = vi.mocked(audio.playEvent).mock.calls.length
+    vi.advanceTimersByTime(1_000)
+    expect(audio.playEvent).toHaveBeenCalledTimes(callsAtRelease)
   })
 
   it('records every press in time order and returns one score for shared replay', () => {
@@ -51,8 +88,11 @@ describe('PlayPanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '开始录制' }))
     fireEvent.keyDown(window, { key: 'q' })
+    fireEvent.keyUp(window, { key: 'q' })
     now = 10.42
-    fireEvent.keyDown(window, { key: 'w' })
+    fireEvent.keyDown(window, { key: 'a' })
+    now = 11.08
+    fireEvent.keyUp(window, { key: 'a' })
     fireEvent.click(screen.getByRole('button', { name: '停止录制' }))
     fireEvent.click(screen.getByRole('button', { name: '回放录制' }))
 
@@ -60,6 +100,7 @@ describe('PlayPanel', () => {
     const events = score.tracks.flatMap((track: { events: unknown[] }) => track.events)
     expect(events).toHaveLength(2)
     expect(events.map((event: { startTime: number }) => event.startTime)).toEqual([0, 0.42])
+    expect(events[1].duration).toBe(0.66)
     expect(score.mode).toBe('play')
   })
 
@@ -73,9 +114,10 @@ describe('PlayPanel', () => {
       />,
     )
 
-    expect(screen.getByRole('button', { name: /琵琶.*音色加载失败/ })).toBeDisabled()
+    expect(screen.getAllByRole('button', { name: /琵琶.*音色加载失败/ })).toHaveLength(4)
+    expect(screen.getAllByRole('button', { name: /琵琶.*音色加载失败/ }).every((button) => button.hasAttribute('disabled'))).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: '宫 Q' }))
     expect(onVisualEvent.mock.calls[0][0].scaleDegree).toBe('gong')
-    expect(screen.getByRole('button', { name: /古筝/ })).not.toBeDisabled()
+    expect(screen.getByRole('button', { name: '宫 Q' })).not.toBeDisabled()
   })
 })

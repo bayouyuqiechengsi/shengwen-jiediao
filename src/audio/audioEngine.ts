@@ -18,7 +18,9 @@ export interface AudioBackend {
   playSample(sample: unknown, event: MusicEvent, baseMidi: number): void
   playBuffer(url: string, offset: number): Promise<void>
   pause(): void
+  resume(): Promise<void>
   seek(seconds: number): void
+  stopInstrument(instrument: InstrumentId): void
   dispose(): void
 }
 
@@ -40,14 +42,20 @@ export interface AudioEngine {
   playEvent(event: MusicEvent): Promise<boolean>
   playBuffer(url: string, offset?: number): Promise<void>
   pause(): void
+  resume(): Promise<void>
   seek(seconds: number): void
+  stopInstrument(instrument: InstrumentId): void
   subscribeErrors(listener: (failure: SampleFailure) => void): () => void
   dispose(): void
 }
 
 class ToneBackend implements AudioBackend {
   private referencePlayer?: Tone.Player
-  private transientPlayers = new Set<Tone.Player>()
+  private referenceBuffer?: AudioBuffer
+  private referenceOffset = 0
+  private referenceStartedAt = 0
+  private referencePlaying = false
+  private transientPlayers = new Map<Tone.Player, InstrumentId>()
 
   now() {
     return Tone.now()
@@ -66,7 +74,7 @@ class ToneBackend implements AudioBackend {
     player.playbackRate = 2 ** ((event.midi - baseMidi) / 12)
     player.volume.value = -18 + event.velocity * 15
     player.fadeOut = Math.min(0.12, event.duration / 2)
-    this.transientPlayers.add(player)
+    this.transientPlayers.set(player, event.instrument as InstrumentId)
     player.start(undefined, 0, Math.max(0.08, event.duration))
     window.setTimeout(() => {
       this.transientPlayers.delete(player)
@@ -75,24 +83,60 @@ class ToneBackend implements AudioBackend {
   }
 
   async playBuffer(url: string, offset: number) {
-    this.referencePlayer?.dispose()
-    const player = new Tone.Player().toDestination()
-    await player.load(url)
-    this.referencePlayer = player
-    player.start(undefined, Math.max(0, offset))
+    this.stopReferencePlayer()
+    this.referenceBuffer = await Tone.ToneAudioBuffer.load(url)
+    this.referenceOffset = Math.max(0, offset)
+    this.startReferencePlayer()
   }
 
   pause() {
-    this.referencePlayer?.stop()
+    if (!this.referencePlaying) return
+    this.referenceOffset += Math.max(0, Tone.now() - this.referenceStartedAt)
+    this.stopReferencePlayer()
+  }
+
+  async resume() {
+    if (!this.referenceBuffer || this.referencePlaying) return
+    this.startReferencePlayer()
   }
 
   seek(seconds: number) {
-    this.referencePlayer?.seek(Math.max(0, seconds))
+    const wasPlaying = this.referencePlaying
+    this.stopReferencePlayer()
+    this.referenceOffset = Math.max(0, seconds)
+    if (wasPlaying) this.startReferencePlayer()
+  }
+
+  stopInstrument(instrument: InstrumentId) {
+    for (const [player, playerInstrument] of this.transientPlayers) {
+      if (playerInstrument !== instrument) continue
+      player.stop()
+      player.dispose()
+      this.transientPlayers.delete(player)
+    }
+  }
+
+  private startReferencePlayer() {
+    if (!this.referenceBuffer) return
+    const player = new Tone.Player(this.referenceBuffer).toDestination()
+    this.referencePlayer = player
+    this.referenceStartedAt = Tone.now()
+    this.referencePlaying = true
+    player.start(undefined, this.referenceOffset)
+  }
+
+  private stopReferencePlayer() {
+    if (this.referencePlayer) {
+      if (this.referencePlaying) this.referencePlayer.stop()
+      this.referencePlayer.dispose()
+    }
+    this.referencePlayer = undefined
+    this.referencePlaying = false
   }
 
   dispose() {
-    this.referencePlayer?.dispose()
-    for (const player of this.transientPlayers) player.dispose()
+    this.stopReferencePlayer()
+    for (const player of this.transientPlayers.keys()) player.dispose()
     this.transientPlayers.clear()
   }
 }
@@ -103,6 +147,7 @@ export function createAudioEngine(options: { backend?: AudioBackend } = {}): Aud
   const failed = new Set<InstrumentId>()
   const errorListeners = new Set<(failure: SampleFailure) => void>()
   let unlocked = false
+  let referenceRequest = 0
 
   function report(failure: SampleFailure) {
     for (const listener of errorListeners) listener(failure)
@@ -145,15 +190,26 @@ export function createAudioEngine(options: { backend?: AudioBackend } = {}): Aud
     },
     async playBuffer(url, offset = 0) {
       if (!unlocked) throw new Error('Audio is locked; call unlock() from a user gesture first')
+      const request = ++referenceRequest
       await backend.playBuffer(url, offset)
+      if (request !== referenceRequest) backend.pause()
     },
-    pause: () => backend.pause(),
-    seek: (seconds) => backend.seek(seconds),
+    pause: () => {
+      referenceRequest += 1
+      backend.pause()
+    },
+    resume: () => backend.resume(),
+    seek: (seconds) => {
+      referenceRequest += 1
+      backend.seek(seconds)
+    },
+    stopInstrument: (instrument) => backend.stopInstrument(instrument),
     subscribeErrors(listener) {
       errorListeners.add(listener)
       return () => errorListeners.delete(listener)
     },
     dispose() {
+      referenceRequest += 1
       backend.dispose()
       samples.clear()
       errorListeners.clear()

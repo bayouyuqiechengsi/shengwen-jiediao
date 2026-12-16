@@ -12,7 +12,12 @@ test('desktop core creation, analysis, AI disclosure, and export flows', async (
 
   await page.keyboard.press('q')
   await page.keyboard.up('q')
-  await expect(page.getByText('古筝 · 宫')).toBeVisible()
+  await expect(page.getByText('古筝主旋律 · 宫')).toBeVisible()
+
+  await page.keyboard.down('a')
+  await page.waitForTimeout(620)
+  await page.keyboard.up('a')
+  await expect(page.getByText(/琵琶 · 乐句完成/)).toBeVisible()
 
   await page.getByRole('button', { name: '开始录制' }).click()
   await page.keyboard.press('q')
@@ -26,6 +31,14 @@ test('desktop core creation, analysis, AI disclosure, and export flows', async (
   await page.getByRole('button', { name: 'ANALYZE' }).click()
   await page.getByRole('button', { name: '载入《春江花月夜》' }).click()
   await expect(page.getByRole('heading', { name: '春江花月夜' })).toBeVisible()
+  await page.getByRole('button', { name: '播放可视化' }).click()
+  await page.locator('.stage-wrap').click({ position: { x: 24, y: 24 } })
+  await page.keyboard.press('Space')
+  await expect(page.getByRole('button', { name: '继续 · Space' })).toBeVisible()
+  await page.waitForTimeout(2_400)
+  await expect(page.getByRole('button', { name: '继续 · Space' })).toBeVisible()
+  await page.keyboard.press('Space')
+  await expect(page.getByRole('button', { name: '暂停 · Space' })).toBeVisible()
   const guzhengSegment = page.getByRole('button', { name: /古筝，活动占比/ })
   await guzhengSegment.click()
   await expect(guzhengSegment).toHaveAttribute('aria-pressed', 'true')
@@ -60,7 +73,7 @@ test('390px mobile keeps playback and touch performance usable', async ({ page }
 
   await expect(page.getByRole('button', { name: '宫 Q' })).toBeVisible()
   await page.getByRole('button', { name: '宫 Q' }).click()
-  await expect(page.getByText('古筝 · 宫')).toBeVisible()
+  await expect(page.getByText('古筝主旋律 · 宫')).toBeVisible()
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
   expect(overflow).toBeLessThanOrEqual(1)
 })

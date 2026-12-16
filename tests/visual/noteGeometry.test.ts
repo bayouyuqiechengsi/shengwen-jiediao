@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildNoteGeometry,
+  durationWindow,
   instrumentColor,
   pitchToY,
   polygonVertices,
+  projectEvent,
   velocityToSize,
 } from '../../src/visual/noteGeometry'
 import type { InstrumentId, MusicEvent, ScaleDegree } from '../../src/domain/music'
@@ -65,5 +67,22 @@ describe('note geometry', () => {
       'var(--instrument-xiao)',
       'var(--instrument-qing)',
     ])
+  })
+
+  it('projects elapsed time into depth in Front and into a distinct horizontal Timeline view', () => {
+    const recentFront = projectEvent(baseEvent, { age: 0.2, view: 'front' })
+    const oldFront = projectEvent(baseEvent, { age: 12, view: 'front' })
+    const oldTimeline = projectEvent(baseEvent, { age: 12, view: 'timeline' })
+
+    expect(oldFront.scale).toBeLessThan(recentFront.scale)
+    expect(oldFront.opacity).toBeLessThan(recentFront.opacity)
+    expect(oldFront.y).toBeLessThan(recentFront.y)
+    expect(oldTimeline.x).toBeLessThan(recentFront.x)
+    expect(oldTimeline).not.toEqual(oldFront)
+  })
+
+  it('grows a sustained note from now to its onset, then moves the completed channel away', () => {
+    expect(durationWindow(0.4, 2.4)).toEqual({ onsetAge: 0.4, endAge: 0 })
+    expect(durationWindow(3, 2.4)).toEqual({ onsetAge: 3, endAge: 0.6 })
   })
 })

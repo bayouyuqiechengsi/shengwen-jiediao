@@ -15,6 +15,7 @@ describe('AiPlaceholder', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '敲击节奏种子' }))
     expect(screen.getByText('已记录 1 次敲击')).toBeInTheDocument()
+    expect(screen.getByTestId('tap-ripple')).toBeInTheDocument()
     expect(fetchSpy).not.toHaveBeenCalled()
     fetchSpy.mockRestore()
   })

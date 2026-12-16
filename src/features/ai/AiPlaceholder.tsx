@@ -18,6 +18,7 @@ export function AiPlaceholder() {
 
       <div className="ai-placeholder__preview" aria-label="未来生成流程预览">
         <div className="rhythm-seed" aria-label="节奏种子">
+          {taps.length > 0 && <i key={taps.length} data-testid="tap-ripple" aria-hidden="true" />}
           {Array.from({ length: Math.max(6, taps.length) }, (_, index) => (
             <span key={index} className={index < taps.length ? 'is-recorded' : ''} />
           ))}

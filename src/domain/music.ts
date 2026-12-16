@@ -23,6 +23,7 @@ export interface MusicEvent {
   velocity: number
   confidence: number
   visualPreset: string
+  visualTimestamp?: number
 }
 
 export interface MusicTrack {

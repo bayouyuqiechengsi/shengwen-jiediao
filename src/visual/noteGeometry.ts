@@ -23,6 +23,14 @@ export interface NoteGeometry {
   opacity: number
 }
 
+export interface EventProjection {
+  x: number
+  y: number
+  scale: number
+  opacity: number
+  depth: number
+}
+
 const clamp = (value: number, minimum: number, maximum: number) => (
   Math.min(maximum, Math.max(minimum, value))
 )
@@ -47,6 +55,42 @@ export function pitchToY(midi: number) {
 
 export function instrumentColor(instrument: SoundLayerId) {
   return COLOR_TOKENS[instrument]
+}
+
+export function durationWindow(age: number, duration: number) {
+  const onsetAge = Math.max(0, age)
+  return {
+    onsetAge,
+    endAge: Number(Math.max(0, onsetAge - Math.max(0, duration)).toFixed(4)),
+  }
+}
+
+export function projectEvent(
+  event: MusicEvent,
+  options: { age: number; view: 'front' | 'timeline'; horizon?: number },
+): EventProjection {
+  const horizon = options.horizon ?? 18
+  const depth = clamp(options.age / horizon, 0, 1)
+  const pitchY = pitchToY(event.midi)
+  if (options.view === 'timeline') {
+    return {
+      x: 1120 - depth * 1040,
+      y: pitchY,
+      scale: 0.82 - depth * 0.24,
+      opacity: 0.95 - depth * 0.72,
+      depth,
+    }
+  }
+
+  const nearX = clamp(600 + (event.midi - 66) * 24, 220, 980)
+  const nearY = clamp(pitchY + 120, 250, 560)
+  return {
+    x: nearX + (600 - nearX) * depth,
+    y: nearY + (125 - nearY) * depth,
+    scale: 1 - depth * 0.74,
+    opacity: 0.96 - depth * 0.76,
+    depth,
+  }
 }
 
 export function buildNoteGeometry(event: MusicEvent): NoteGeometry {

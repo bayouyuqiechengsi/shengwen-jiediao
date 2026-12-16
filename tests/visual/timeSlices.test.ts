@@ -3,6 +3,7 @@ import { render } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import referenceScore from '../../public/data/reference-score.json'
 import { VisualStage } from '../../src/visual/VisualStage'
+import { instrumentAnimationDuration } from '../../src/visual/instrumentAnimations'
 import { TimeSliceManager } from '../../src/visual/timeSlices'
 import type { MusicEvent, Score } from '../../src/domain/music'
 
@@ -24,6 +25,11 @@ function event(id: number, startTime = id): MusicEvent {
 }
 
 describe('TimeSliceManager', () => {
+  it('matches a held phrase animation to its recorded duration', () => {
+    expect(instrumentAnimationDuration({ ...event(0), duration: 2.4 })).toBe(2_400)
+    expect(instrumentAnimationDuration({ ...event(0), duration: 0.2 })).toBe(520)
+  })
+
   it('keeps no more than 12 detailed slices and folds older history', () => {
     const manager = new TimeSliceManager({ sliceDuration: 1, maxDetailedSlices: 12 })
     for (let index = 0; index < 30; index += 1) manager.add(event(index))
@@ -66,5 +72,20 @@ describe('TimeSliceManager', () => {
     expect(events.length).toBeGreaterThan(1_500)
     expect(container.querySelectorAll('.visual-stage__svg *').length).toBeLessThanOrEqual(400)
     expect(container.querySelectorAll('.visual-event').length).toBeLessThanOrEqual(40)
+  })
+
+  it('renders accompaniment as a texture cluster and a long note as a duration channel', () => {
+    const longPhrase = {
+      ...event(10, 0),
+      instrument: 'pipa' as const,
+      duration: 2.4,
+      visualPreset: 'pipa-burst',
+    }
+    const { container } = render(createElement(VisualStage, { events: [longPhrase] }))
+
+    expect(container.querySelector('.visual-event__glyph')).toBeNull()
+    expect(container.querySelectorAll('.visual-event__texture-node').length).toBeGreaterThan(1)
+    expect(container.querySelector('.visual-event__duration-path')).not.toBeNull()
+    expect(container.querySelectorAll('.visual-event__duration-endpoint')).toHaveLength(2)
   })
 })

@@ -6,6 +6,7 @@ export interface PerformanceRecorder {
   events: MusicEvent[]
   start(): void
   record(event: MusicEvent): void
+  updateDuration(id: string, duration: number): void
   stop(): void
   clear(): void
   toScore(): Score
@@ -32,6 +33,12 @@ export function usePerformanceRecorder(now: () => number = () => performance.now
   const stop = useCallback(() => {
     recordingRef.current = false
     setIsRecording(false)
+  }, [])
+
+  const updateDuration = useCallback((id: string, duration: number) => {
+    setEvents((current) => current.map((event) => (
+      event.id === id ? { ...event, duration: Number(duration.toFixed(3)) } : event
+    )))
   }, [])
 
   const clear = useCallback(() => {
@@ -64,5 +71,5 @@ export function usePerformanceRecorder(now: () => number = () => performance.now
     }
   }, [events])
 
-  return { isRecording, events, start, record, stop, clear, toScore }
+  return { isRecording, events, start, record, updateDuration, stop, clear, toScore }
 }

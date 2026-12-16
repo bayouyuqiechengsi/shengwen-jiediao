@@ -25,7 +25,9 @@ function makeBackend(): AudioBackend {
     playSample: vi.fn(),
     playBuffer: vi.fn(async () => undefined),
     pause: vi.fn(),
+    resume: vi.fn(async () => undefined),
     seek: vi.fn(),
+    stopInstrument: vi.fn(),
     dispose: vi.fn(),
   }
 }
@@ -71,12 +73,31 @@ describe('AudioEngine', () => {
 
     await engine.playBuffer('/audio/reference/chunjiang-huayueye.mp3', 24)
     engine.pause()
+    await engine.resume()
     engine.seek(30)
     engine.dispose()
 
     expect(backend.playBuffer).toHaveBeenCalledWith('/audio/reference/chunjiang-huayueye.mp3', 24)
     expect(backend.pause).toHaveBeenCalled()
+    expect(backend.resume).toHaveBeenCalled()
     expect(backend.seek).toHaveBeenCalledWith(30)
     expect(backend.dispose).toHaveBeenCalled()
+  })
+
+  it('keeps a pause issued during loading after the late buffer request resolves', async () => {
+    const backend = makeBackend()
+    let finishLoading: (() => void) | undefined
+    vi.mocked(backend.playBuffer).mockImplementation(() => new Promise<void>((resolve) => {
+      finishLoading = resolve
+    }))
+    const engine = createAudioEngine({ backend })
+    await engine.unlock()
+
+    const pendingPlayback = engine.playBuffer('/audio/reference/chunjiang-huayueye.mp3')
+    engine.pause()
+    finishLoading?.()
+    await pendingPlayback
+
+    expect(backend.pause).toHaveBeenCalledTimes(2)
   })
 })

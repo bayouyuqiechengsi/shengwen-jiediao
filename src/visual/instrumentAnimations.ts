@@ -10,11 +10,15 @@ const MOTION_BY_PRESET: Record<string, { translateX?: number[]; translateY?: num
   'qing-resonance': { scale: [0.28, 1] },
 }
 
+export function instrumentAnimationDuration(event: Pick<MusicEvent, 'duration'>) {
+  return Math.max(520, Math.round(event.duration * 1_000))
+}
+
 export function animateInstrumentEvent(node: SVGElement, event: MusicEvent) {
   const motion = MOTION_BY_PRESET[event.visualPreset] ?? { scale: [0.65, 1] }
   return animate(node, {
     opacity: [0.2, Math.max(0.4, event.confidence)],
-    duration: 520,
+    duration: instrumentAnimationDuration(event),
     ease: 'outExpo',
     ...motion,
   })

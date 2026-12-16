@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { createAudioEngine } from '../audio/audioEngine'
 import { createEventScheduler, type EventScheduler } from '../audio/eventScheduler'
+import { createTransportController } from '../audio/transportController'
 import type { AnalysisResult } from '../audio/uploadAnalyzer'
 import { INSTRUMENTS } from '../domain/instruments'
 import { sortEvents, type InstrumentId, type MusicEvent, type Score } from '../domain/music'
@@ -8,6 +9,7 @@ import { AiPlaceholder } from '../features/ai/AiPlaceholder'
 import { AnalyzePanel } from '../features/analyze/AnalyzePanel'
 import { ExportDialog } from '../features/export/ExportDialog'
 import type { ExportInput } from '../features/export/renderExport'
+import { EventDataTable } from '../features/data/EventDataTable'
 import { PlayPanel } from '../features/play/PlayPanel'
 import { VisualStage, type StageView } from '../visual/VisualStage'
 import { appReducer, initialAppState } from './appReducer'
@@ -50,11 +52,41 @@ export function App() {
   const [exportInput, setExportInput] = useState<ExportInput>()
   const [currentTitle, setCurrentTitle] = useState('即时声纹练习')
   const [currentActivity, setCurrentActivity] = useState<AnalysisResult['activity']>([])
+  const [transportPlaying, setTransportPlaying] = useState(false)
+  const [dataOpen, setDataOpen] = useState(false)
+  const [eventLog, setEventLog] = useState<MusicEvent[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('shengwen:event-log') ?? '[]') as MusicEvent[]
+    } catch {
+      return []
+    }
+  })
+  const transport = useMemo(() => createTransportController({
+    scheduler: () => schedulerRef.current,
+    audio: audioEngine,
+    onChange: setTransportPlaying,
+  }), [audioEngine])
 
   useEffect(() => () => {
     schedulerRef.current?.dispose()
     audioEngine.dispose()
   }, [audioEngine])
+
+  useEffect(() => {
+    localStorage.setItem('shengwen:event-log', JSON.stringify(eventLog))
+  }, [eventLog])
+
+  useEffect(() => {
+    if (!state.entered) return
+    function handleSpace(event: KeyboardEvent) {
+      if (event.code !== 'Space') return
+      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLButtonElement) return
+      event.preventDefault()
+      void transport.toggle()
+    }
+    window.addEventListener('keydown', handleSpace)
+    return () => window.removeEventListener('keydown', handleSpace)
+  }, [state.entered, transport])
 
   async function enterExperience() {
     setEntering(true)
@@ -73,26 +105,41 @@ export function App() {
   }
 
   function pushVisualEvent(event: MusicEvent) {
-    const visualEvent = { ...event, startTime: (performance.now() / 1000) % 24 }
-    setEvents((current) => [...current, visualEvent].slice(-400))
+    const visualEvent = { ...event, startTime: performance.now() / 1000, visualTimestamp: performance.now() / 1000 }
+    setEvents((current) => [...current, visualEvent])
+    setEventLog((current) => [...current, visualEvent])
+  }
+
+  function finishVisualEvent(id: string, duration: number) {
+    const update = (event: MusicEvent) => event.id === id ? { ...event, duration } : event
+    setEvents((current) => current.map(update))
+    setEventLog((current) => current.map(update))
   }
 
   async function playScore(score: Score, audioUrl?: string, offset = 0) {
     schedulerRef.current?.dispose()
     if (!audioEngine.isUnlocked()) return
-    setEvents(sortEvents(score).filter((event) => event.startTime <= offset).slice(-400))
+    const now = performance.now() / 1000
+    setEvents(sortEvents(score).filter((event) => event.startTime <= offset).map((event) => ({
+      ...event,
+      visualTimestamp: now - Math.max(0, offset - event.startTime),
+    })))
     const scheduler = createEventScheduler(audioEngine.clock, sortEvents(score))
     scheduler.subscribe(({ event }) => {
-      setEvents((current) => [...current, event].slice(-400))
+      const visualEvent = { ...event, visualTimestamp: performance.now() / 1000 }
+      setEvents((current) => [...current, visualEvent])
+      if (!audioUrl) setEventLog((current) => [...current, visualEvent])
       if (!audioUrl) void audioEngine.playEvent(event)
     })
     schedulerRef.current = scheduler
-    if (audioUrl) await audioEngine.playBuffer(audioUrl, offset)
     scheduler.play(offset)
+    transport.markPlaying()
+    if (audioUrl) await audioEngine.playBuffer(audioUrl, offset)
   }
 
   function replayPerformance(score: Score) {
     setCurrentTitle(score.title)
+    setEventLog(sortEvents(score))
     void playScore(score)
   }
 
@@ -101,6 +148,7 @@ export function App() {
     analyzeProjectRef.current = result.id
     setCurrentTitle(result.title)
     setCurrentActivity(result.activity)
+    setEventLog(sortEvents(result.score))
     void playScore(result.score, result.audioUrl, offset)
   }
 
@@ -108,9 +156,14 @@ export function App() {
     analyzeProjectRef.current = result.id
     analyzeOffsetRef.current = seconds
     schedulerRef.current?.stop()
+    transport.markStopped()
     audioEngine.pause()
     audioEngine.seek(seconds)
-    setEvents(sortEvents(result.score).filter((event) => event.startTime <= seconds).slice(-400))
+    const now = performance.now() / 1000
+    setEvents(sortEvents(result.score).filter((event) => event.startTime <= seconds).map((event) => ({
+      ...event,
+      visualTimestamp: now - Math.max(0, seconds - event.startTime),
+    })))
   }
 
   function openExport() {
@@ -157,6 +210,7 @@ export function App() {
           {(['play', 'analyze', 'ai'] as const).map((mode) => (
             <button key={mode} type="button" aria-pressed={state.mode === mode} onClick={() => {
               schedulerRef.current?.stop()
+              transport.markStopped()
               audioEngine.pause()
               dispatch({ type: 'select-mode', mode })
             }}>
@@ -181,15 +235,20 @@ export function App() {
           <button type="button" aria-pressed={view === 'timeline'} onClick={() => setView('timeline')}>TIMELINE</button>
         </div>
         <div className="right-rail__meta"><small>当前作品</small><strong>{currentTitle}</strong><span>{state.mode === 'play' ? '自由演奏' : state.mode === 'analyze' ? '音乐解析' : '未来功能预览'}</span></div>
+        <div className="right-rail__actions">
+          <button type="button" disabled={!schedulerRef.current} onClick={() => void transport.toggle()}>{transportPlaying ? '暂停 · Space' : '继续 · Space'}</button>
+          <button type="button" aria-expanded={dataOpen} onClick={() => setDataOpen((open) => !open)}>事件数据 · {eventLog.length}</button>
+        </div>
         <div className="geometry-legend" aria-label="五声音级形状">
           {['宫 · 3', '商 · 4', '角 · 5', '徵 · 6', '羽 · 7'].map((item) => <span key={item}>{item}</span>)}
         </div>
       </aside>
 
-      {state.mode === 'play' && <PlayPanel audioEngine={audioEngine} onVisualEvent={pushVisualEvent} onReplay={replayPerformance} disabledInstruments={disabledInstruments} />}
+      {state.mode === 'play' && <PlayPanel audioEngine={audioEngine} onVisualEvent={pushVisualEvent} onVisualEventEnd={finishVisualEvent} onReplay={replayPerformance} disabledInstruments={disabledInstruments} />}
       {state.mode === 'analyze' && <AnalyzePanel onPlay={playAnalysis} onSeek={seekAnalysis} />}
       {state.mode === 'ai' && <AiPlaceholder />}
       {exportInput && <ExportDialog input={exportInput} onClose={() => setExportInput(undefined)} />}
+      {dataOpen && <aside className="event-log-panel"><button type="button" aria-label="关闭事件数据" onClick={() => setDataOpen(false)}>×</button><EventDataTable events={eventLog} /></aside>}
     </main>
   )
 }
