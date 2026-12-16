@@ -58,6 +58,42 @@ const PHRASE_GROUPS: ReadonlyArray<{ instrument: Exclude<InstrumentId, 'guzheng'
 
 const DEGREE_BY_STEP: readonly ScaleDegree[] = ['gong', 'shang', 'jue', 'zhi', 'yu']
 const EMPTY_DISABLED_INSTRUMENTS: readonly InstrumentId[] = []
+const DEFAULT_INSTRUMENT_VOLUMES: Record<InstrumentId, number> = {
+  guzheng: 90,
+  pipa: 42,
+  daruan: 36,
+  sheng: 24,
+  xiao: 30,
+  qing: 22,
+}
+
+function InstrumentVolumeControl({
+  instrument,
+  label,
+  value,
+  onChange,
+}: {
+  instrument: InstrumentId
+  label: string
+  value: number
+  onChange: (instrument: InstrumentId, value: number) => void
+}) {
+  return (
+    <label className="instrument-volume">
+      <span>音量</span>
+      <input
+        type="range"
+        min="0"
+        max="100"
+        step="1"
+        value={value}
+        aria-label={`${label}音量`}
+        onChange={(event) => onChange(instrument, Number(event.currentTarget.value))}
+      />
+      <output>{value}%</output>
+    </label>
+  )
+}
 
 export interface PlayPanelProps {
   audioEngine: AudioEngine
@@ -86,6 +122,7 @@ export function PlayPanel({
   now,
 }: PlayPanelProps) {
   const [message, setMessage] = useState('主旋律 Q–T · 其余键控制预设乐句')
+  const [instrumentVolumes, setInstrumentVolumes] = useState(DEFAULT_INSTRUMENT_VOLUMES)
   const nowSeconds = useCallback(() => now?.() ?? performance.now() / 1000, [now])
   const recorder = usePerformanceRecorder(nowSeconds)
   const liveKeys = useRef(new Set<string>())
@@ -95,6 +132,18 @@ export function PlayPanel({
   onVisualEventRef.current = onVisualEvent
   onVisualEventEndRef.current = onVisualEventEnd
   const phraseByKey = useMemo(() => new Map(PHRASE_KEYS.map((phrase) => [phrase.key, phrase])), [])
+
+  useEffect(() => {
+    for (const instrument of INSTRUMENTS) {
+      audioEngine.setInstrumentVolume(instrument.id, instrumentVolumes[instrument.id] / 100)
+    }
+  }, [audioEngine])
+
+  const changeInstrumentVolume = useCallback((instrument: InstrumentId, value: number) => {
+    const normalized = Math.min(100, Math.max(0, value))
+    setInstrumentVolumes((current) => ({ ...current, [instrument]: normalized }))
+    audioEngine.setInstrumentVolume(instrument, normalized / 100)
+  }, [audioEngine])
 
   const triggerMelody = useCallback((key: string) => {
     const note = NOTES.find((item) => item.key === key)
@@ -212,8 +261,13 @@ export function PlayPanel({
   return (
     <section className="play-panel" aria-label="自由演奏">
       <div className="instrument-bank" aria-label="键盘音色映射">
-        <article className="instrument-keymap instrument-keymap--melody">
+        <article
+          className="instrument-keymap instrument-keymap--melody"
+          data-instrument="guzheng"
+          style={{ '--instrument-color': getInstrument('guzheng').color } as CSSProperties}
+        >
           <span>主旋律</span><strong>古筝</strong><kbd>Q W E R T</kbd><small>五声音阶</small>
+          <InstrumentVolumeControl instrument="guzheng" label="古筝" value={instrumentVolumes.guzheng} onChange={changeInstrumentVolume} />
         </article>
         {PHRASE_GROUPS.map((group) => {
           const definition = getInstrument(group.instrument)
@@ -227,6 +281,7 @@ export function PlayPanel({
             >
               <span>{definition.role}</span><strong>{definition.label}</strong><kbd>{group.keys}</kbd>
               <small>{usesBackupVoice ? '采样不可用 · 使用合成备用音色' : '按住播放预设乐句'}</small>
+              <InstrumentVolumeControl instrument={group.instrument} label={definition.label} value={instrumentVolumes[group.instrument]} onChange={changeInstrumentVolume} />
               <div className="instrument-keymap__touch" aria-label={`${definition.label}预设乐句`}>
                 {PHRASE_KEYS.filter((item) => item.instrument === group.instrument).map((phrase) => (
                   <button

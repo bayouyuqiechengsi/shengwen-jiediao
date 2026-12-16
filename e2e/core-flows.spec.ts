@@ -10,6 +10,12 @@ test('desktop core creation, analysis, AI disclosure, and export flows', async (
   await enter(page)
   await page.screenshot({ path: 'test-results/qa-desktop.png', fullPage: true })
 
+  const pipaVolume = page.getByRole('slider', { name: '琵琶音量' })
+  await expect(pipaVolume).toHaveValue('42')
+  await pipaVolume.fill('35')
+  await expect(pipaVolume).toHaveValue('35')
+  await page.locator('.stage-wrap').click({ position: { x: 24, y: 24 } })
+
   await page.keyboard.press('q')
   await page.keyboard.up('q')
   await expect(page.getByText('古筝主旋律 · 宫')).toBeVisible()

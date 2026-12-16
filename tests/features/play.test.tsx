@@ -16,6 +16,7 @@ function engine(): AudioEngine {
     resume: vi.fn(async () => undefined),
     seek: vi.fn(),
     stopInstrument: vi.fn(),
+    setInstrumentVolume: vi.fn(),
     subscribeErrors: vi.fn(() => () => undefined),
     dispose: vi.fn(),
   }
@@ -159,5 +160,20 @@ describe('PlayPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: '宫 Q' }))
     expect(onVisualEvent.mock.calls[1][0].scaleDegree).toBe('gong')
     expect(screen.getByRole('button', { name: '宫 Q' })).not.toBeDisabled()
+  })
+
+  it('provides one keyboard-accessible volume control for every instrument', () => {
+    const audio = engine() as AudioEngine & { setInstrumentVolume: ReturnType<typeof vi.fn> }
+    audio.setInstrumentVolume = vi.fn()
+    render(<PlayPanel audioEngine={audio} />)
+
+    expect(screen.getAllByRole('slider')).toHaveLength(6)
+    expect(screen.getByRole('slider', { name: '古筝音量' })).toHaveValue('90')
+    expect(screen.getByRole('slider', { name: '琵琶音量' })).toHaveValue('42')
+    expect(screen.getByRole('slider', { name: '笙音量' })).toHaveValue('24')
+    fireEvent.change(screen.getByRole('slider', { name: '琵琶音量' }), { target: { value: '35' } })
+
+    expect(audio.setInstrumentVolume).toHaveBeenCalledWith('pipa', .35)
+    expect(screen.getByText('35%')).toBeInTheDocument()
   })
 })

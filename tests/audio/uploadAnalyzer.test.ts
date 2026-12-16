@@ -19,6 +19,37 @@ function tonalMelodyAudio(): DecodedAudio {
   return { sampleRate, duration: 2, channels: [samples] }
 }
 
+function layeredTimbreAudio(): DecodedAudio {
+  const sampleRate = 44_100
+  const duration = 3
+  const samples = new Float32Array(sampleRate * duration)
+  let seed = 0x12345678
+  const noise = () => {
+    seed ^= seed << 13
+    seed ^= seed >>> 17
+    seed ^= seed << 5
+    return ((seed >>> 0) / 0xffffffff) * 2 - 1
+  }
+  const writeSine = (from: number, to: number, frequency: number, amplitude: (time: number) => number) => {
+    for (let index = Math.floor(from * sampleRate); index < Math.floor(to * sampleRate); index += 1) {
+      const time = index / sampleRate - from
+      samples[index] = Math.sin(time * Math.PI * 2 * frequency) * amplitude(time)
+    }
+  }
+  const writeNoise = (from: number, to: number, level: number) => {
+    for (let index = Math.floor(from * sampleRate); index < Math.floor(to * sampleRate); index += 1) {
+      samples[index] = noise() * level
+    }
+  }
+
+  writeSine(0, .42, 110, () => .18)
+  writeNoise(.58, .7, .26)
+  writeSine(.92, 1.42, 440, () => .16)
+  writeNoise(1.64, 2.12, .12)
+  writeSine(2.34, 2.95, 660, (time) => .22 * Math.exp(-time * 7))
+  return { sampleRate, duration, channels: [samples] }
+}
+
 describe('analyzeUpload', () => {
   it.each([
     ['sample.mp3', 'audio/mpeg'],
@@ -63,15 +94,26 @@ describe('analyzeUpload', () => {
     expect(result.disclaimer).toMatch(/不代表精确乐器分离/)
   })
 
-  it('recognizes a stable pitched line as melody instead of treating every onset as percussion', async () => {
+  it('recognizes a stable pitched line as a sustained timbre instead of collapsing every tonal event into melody', async () => {
     const result = await analyzeUpload(new File(['audio'], 'tonal.wav', { type: 'audio/wav' }), {
       decodeAudio: vi.fn(async () => tonalMelodyAudio()),
     })
-    const melody = result.score.tracks.find((track) => track.instrument === 'melody')?.events ?? []
-    const percussion = result.score.tracks.find((track) => track.instrument === 'percussion')?.events ?? []
+    const sustain = result.score.tracks.find((track) => track.instrument === 'sustain')?.events ?? []
 
-    expect(melody.length).toBeGreaterThan(0)
-    expect(melody.length).toBeGreaterThan(percussion.length)
-    expect(melody[0].duration).toBeGreaterThan(.8)
+    expect(sustain.length).toBeGreaterThan(0)
+    expect(sustain[0].duration).toBeGreaterThan(.8)
+  })
+
+  it('keeps pitch while distributing distinct timbres across all five visual layers', async () => {
+    const result = await analyzeUpload(new File(['audio'], 'layers.wav', { type: 'audio/wav' }), {
+      decodeAudio: vi.fn(async () => layeredTimbreAudio()),
+    })
+    const populated = result.score.tracks.filter((track) => track.events.length > 0)
+    const events = populated.flatMap((track) => track.events)
+
+    expect(populated.map((track) => track.instrument).sort()).toEqual([
+      'bass', 'melody', 'percussion', 'sustain', 'texture',
+    ])
+    expect(events.every((event) => event.frequency > 0 && event.pitch.length > 0)).toBe(true)
   })
 })

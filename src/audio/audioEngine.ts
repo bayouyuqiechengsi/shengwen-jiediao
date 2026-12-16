@@ -17,6 +17,7 @@ export interface AudioBackend {
   load(url: string): Promise<unknown>
   playSample(sample: unknown, event: MusicEvent, baseMidi: number): void
   playPhraseVoice(event: MusicEvent): void
+  setInstrumentVolume(instrument: InstrumentId, volume: number): void
   playBuffer(url: string, offset: number): Promise<void>
   pause(): void
   resume(): Promise<void>
@@ -46,6 +47,7 @@ export interface AudioEngine {
   resume(): Promise<void>
   seek(seconds: number): void
   stopInstrument(instrument: InstrumentId): void
+  setInstrumentVolume(instrument: InstrumentId, volume: number): void
   subscribeErrors(listener: (failure: SampleFailure) => void): () => void
   dispose(): void
 }
@@ -58,6 +60,8 @@ class ToneBackend implements AudioBackend {
   private referencePlaying = false
   private transientPlayers = new Map<Tone.Player, InstrumentId>()
   private phraseVoices = new Map<Tone.Synth, InstrumentId>()
+  private instrumentVolumes = new Map<InstrumentId, number>()
+  private instrumentOutputs = new Map<InstrumentId, Tone.Gain>()
 
   now() {
     return Tone.now()
@@ -71,12 +75,21 @@ class ToneBackend implements AudioBackend {
     return Tone.ToneAudioBuffer.load(url)
   }
 
+  private outputFor(instrument: InstrumentId) {
+    const existing = this.instrumentOutputs.get(instrument)
+    if (existing) return existing
+    const output = new Tone.Gain(this.instrumentVolumes.get(instrument) ?? 1).toDestination()
+    this.instrumentOutputs.set(instrument, output)
+    return output
+  }
+
   playSample(sample: unknown, event: MusicEvent, baseMidi: number) {
-    const player = new Tone.Player(sample as AudioBuffer).toDestination()
+    const instrument = event.instrument as InstrumentId
+    const player = new Tone.Player(sample as AudioBuffer).connect(this.outputFor(instrument))
     player.playbackRate = 2 ** ((event.midi - baseMidi) / 12)
     player.volume.value = -18 + event.velocity * 15
     player.fadeOut = Math.min(0.12, event.duration / 2)
-    this.transientPlayers.set(player, event.instrument as InstrumentId)
+    this.transientPlayers.set(player, instrument)
     player.start(undefined, 0, Math.max(0.08, event.duration))
     window.setTimeout(() => {
       this.transientPlayers.delete(player)
@@ -96,8 +109,8 @@ class ToneBackend implements AudioBackend {
         sustain: event.instrument === 'sheng' || event.instrument === 'xiao' ? 0.62 : 0.24,
         release: 0.18,
       },
-    }).toDestination()
-    synth.volume.value = -14 + event.velocity * 7
+    }).connect(this.outputFor(event.instrument as InstrumentId))
+    synth.volume.value = -24 + event.velocity * 5
     const instrument = event.instrument as InstrumentId
     this.phraseVoices.set(synth, instrument)
     synth.triggerAttackRelease(event.frequency, Math.max(0.12, event.duration))
@@ -105,6 +118,12 @@ class ToneBackend implements AudioBackend {
       this.phraseVoices.delete(synth)
       synth.dispose()
     }, Math.max(800, event.duration * 1_400))
+  }
+
+  setInstrumentVolume(instrument: InstrumentId, volume: number) {
+    const normalized = Math.min(1, Math.max(0, volume))
+    this.instrumentVolumes.set(instrument, normalized)
+    this.instrumentOutputs.get(instrument)?.gain.rampTo(normalized, .05)
   }
 
   async playBuffer(url: string, offset: number) {
@@ -171,6 +190,8 @@ class ToneBackend implements AudioBackend {
     this.transientPlayers.clear()
     for (const synth of this.phraseVoices.keys()) synth.dispose()
     this.phraseVoices.clear()
+    for (const output of this.instrumentOutputs.values()) output.dispose()
+    this.instrumentOutputs.clear()
   }
 }
 
@@ -238,6 +259,7 @@ export function createAudioEngine(options: { backend?: AudioBackend } = {}): Aud
       backend.seek(seconds)
     },
     stopInstrument: (instrument) => backend.stopInstrument(instrument),
+    setInstrumentVolume: (instrument, volume) => backend.setInstrumentVolume(instrument, volume),
     subscribeErrors(listener) {
       errorListeners.add(listener)
       return () => errorListeners.delete(listener)

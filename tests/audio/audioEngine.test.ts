@@ -24,6 +24,7 @@ function makeBackend(): AudioBackend {
     load: vi.fn(async (url: string) => ({ url })),
     playSample: vi.fn(),
     playPhraseVoice: vi.fn(),
+    setInstrumentVolume: vi.fn(),
     playBuffer: vi.fn(async () => undefined),
     pause: vi.fn(),
     resume: vi.fn(async () => undefined),
@@ -125,5 +126,19 @@ describe('AudioEngine', () => {
     await pendingPlayback
 
     expect(backend.pause).toHaveBeenCalledTimes(2)
+  })
+
+  it('routes each instrument volume independently to the audio backend', () => {
+    const backend = makeBackend() as AudioBackend & { setInstrumentVolume: ReturnType<typeof vi.fn> }
+    backend.setInstrumentVolume = vi.fn()
+    const engine = createAudioEngine({ backend }) as ReturnType<typeof createAudioEngine> & {
+      setInstrumentVolume(instrument: string, volume: number): void
+    }
+
+    engine.setInstrumentVolume('pipa', .35)
+    engine.setInstrumentVolume('daruan', .8)
+
+    expect(backend.setInstrumentVolume).toHaveBeenNthCalledWith(1, 'pipa', .35)
+    expect(backend.setInstrumentVolume).toHaveBeenNthCalledWith(2, 'daruan', .8)
   })
 })

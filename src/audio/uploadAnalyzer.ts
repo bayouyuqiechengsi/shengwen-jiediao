@@ -10,11 +10,11 @@ import type {
 } from '../domain/music'
 
 const CHANNELS: ReadonlyArray<{ id: AnalysisChannelId; label: string; color: string }> = [
-  { id: 'melody', label: '旋律', color: '#f0bc64' },
-  { id: 'bass', label: '低频', color: '#9d78df' },
-  { id: 'percussion', label: '打击', color: '#ef7d6c' },
-  { id: 'sustain', label: '持续音', color: '#78c5a6' },
-  { id: 'texture', label: '纹理', color: '#72a9d8' },
+  { id: 'melody', label: '弹拨旋律', color: '#f0bc64' },
+  { id: 'bass', label: '低频厚音', color: '#9d78df' },
+  { id: 'percussion', label: '瞬态敲击', color: '#ef7d6c' },
+  { id: 'sustain', label: '持续气息', color: '#78c5a6' },
+  { id: 'texture', label: '噪声纹理', color: '#72a9d8' },
 ]
 
 const DEGREE_OFFSETS: ReadonlyArray<{ offset: number; degree: ScaleDegree }> = [
@@ -122,20 +122,25 @@ function pentatonicPitch(frequency: number) {
 }
 
 function classifyFrame(
-  rms: number,
-  previousRms: number,
   centroid: number,
   zcr: number,
   flatness: number,
   frequency: number,
+  sustainRatio: number,
 ): AnalysisChannelId {
-  const onsetStrength = previousRms > 0.001 ? rms / previousRms : 1
-  if (frequency < 175 && flatness < 0.32) return 'bass'
-  if (flatness < 0.2 && zcr < 0.2) return 'melody'
-  if (onsetStrength > 1.55 && (flatness > 0.24 || zcr > 0.18)) return 'percussion'
-  if (zcr < 0.08 && flatness < 0.34 && rms > 0.018) return 'sustain'
-  if (centroid > 150 || flatness > 0.38 || zcr > 0.3) return 'texture'
+  const noisy = flatness > .24 || zcr > .12
+  if (frequency < 175 && flatness < .3) return 'bass'
+  if (sustainRatio < .42 && (noisy || centroid > 80)) return 'percussion'
+  if (noisy) return 'texture'
+  if (sustainRatio > .68) return 'sustain'
   return 'melody'
+}
+
+function frameRms(frame: Float32Array) {
+  if (!frame.length) return 0
+  let energy = 0
+  for (const sample of frame) energy += sample * sample
+  return Math.sqrt(energy / frame.length)
 }
 
 export async function analyzeUpload(file: File, options: AnalyzeUploadOptions = {}): Promise<AnalysisResult> {
@@ -170,7 +175,13 @@ export async function analyzeUpload(file: File, options: AnalyzeUploadOptions = 
     const isOnset = rms > 0.018 && (isFirstAudibleFrame || rms > previousRms * 1.22)
     if (isOnset) {
       const estimatedFrequency = estimateFrequency(frame, decoded.sampleRate)
-      const instrument = classifyFrame(rms, previousRms, centroid, zcr, flatness, estimatedFrequency)
+      const envelopeRms = [0, 2, 4, 6, 8].map((hop) => {
+        const frameOffset = offset + HOP_SIZE * hop
+        return frameRms(mono.slice(frameOffset, Math.min(mono.length, frameOffset + FRAME_SIZE)))
+      })
+      const peakRms = Math.max(...envelopeRms, .001)
+      const sustainRatio = envelopeRms.at(-1)! / peakRms
+      const instrument = classifyFrame(centroid, zcr, flatness, estimatedFrequency, sustainRatio)
       const pitch = pentatonicPitch(estimatedFrequency)
       const startTime = offset / decoded.sampleRate
       events.push({
@@ -227,7 +238,7 @@ export async function analyzeUpload(file: File, options: AnalyzeUploadOptions = 
     title: file.name.replace(/\.(mp3|wav)$/i, ''),
     analysisKind: 'five-channel-fallback',
     confirmedInstruments: [],
-    disclaimer: '依据音高稳定性、频谱平坦度、低频位置、瞬态强度与持续性分为旋律、低频、打击、持续音、纹理；浏览器端不把未知主奏强行标成古筝，也不代表精确乐器分离或名称识别。',
+    disclaimer: '每个事件都会保留音高，再依据频谱亮度、噪声比例、低频位置、衰减速度与持续性分配为弹拨旋律、低频厚音、瞬态敲击、持续气息和噪声纹理。浏览器端区分的是音色质感，不代表精确乐器分离、名称识别或多轨源分离。',
     metadata: {
       fileName: file.name,
       mimeType: file.type,
