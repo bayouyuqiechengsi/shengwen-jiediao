@@ -121,11 +121,20 @@ function pentatonicPitch(frequency: number) {
   }
 }
 
-function classifyFrame(rms: number, previousRms: number, centroid: number, zcr: number): AnalysisChannelId {
-  if (rms > Math.max(0.03, previousRms * 1.5)) return 'percussion'
-  if (centroid < 10) return 'bass'
-  if (zcr < 0.05 && rms > 0.025) return 'sustain'
-  if (centroid > 160 || zcr > 0.35) return 'texture'
+function classifyFrame(
+  rms: number,
+  previousRms: number,
+  centroid: number,
+  zcr: number,
+  flatness: number,
+  frequency: number,
+): AnalysisChannelId {
+  const onsetStrength = previousRms > 0.001 ? rms / previousRms : 1
+  if (frequency < 175 && flatness < 0.32) return 'bass'
+  if (flatness < 0.2 && zcr < 0.2) return 'melody'
+  if (onsetStrength > 1.55 && (flatness > 0.24 || zcr > 0.18)) return 'percussion'
+  if (zcr < 0.08 && flatness < 0.34 && rms > 0.018) return 'sustain'
+  if (centroid > 150 || flatness > 0.38 || zcr > 0.3) return 'texture'
   return 'melody'
 }
 
@@ -152,15 +161,17 @@ export async function analyzeUpload(file: File, options: AnalyzeUploadOptions = 
 
   for (let offset = 0; offset + FRAME_SIZE <= mono.length; offset += HOP_SIZE) {
     const frame = mono.slice(offset, offset + FRAME_SIZE)
-    const features = Meyda.extract(['rms', 'spectralCentroid', 'zcr'], frame)
+    const features = Meyda.extract(['rms', 'spectralCentroid', 'spectralFlatness', 'zcr'], frame)
     const rms = features?.rms ?? 0
     const centroid = features?.spectralCentroid ?? 0
-    const zcr = features?.zcr ?? 0
+    const flatness = features?.spectralFlatness ?? 1
+    const zcr = (features?.zcr ?? 0) / FRAME_SIZE
     const isFirstAudibleFrame = events.length === 0 && rms > 0.015
     const isOnset = rms > 0.018 && (isFirstAudibleFrame || rms > previousRms * 1.22)
     if (isOnset) {
-      const instrument = classifyFrame(rms, previousRms, centroid, zcr)
-      const pitch = pentatonicPitch(estimateFrequency(frame, decoded.sampleRate))
+      const estimatedFrequency = estimateFrequency(frame, decoded.sampleRate)
+      const instrument = classifyFrame(rms, previousRms, centroid, zcr, flatness, estimatedFrequency)
+      const pitch = pentatonicPitch(estimatedFrequency)
       const startTime = offset / decoded.sampleRate
       events.push({
         id: `analysis-${events.length}-${Math.round(startTime * 1000)}`,
@@ -191,6 +202,10 @@ export async function analyzeUpload(file: File, options: AnalyzeUploadOptions = 
   }
 
   events.sort((left, right) => left.startTime - right.startTime)
+  for (let index = 0; index < events.length; index += 1) {
+    const nextStart = events[index + 1]?.startTime ?? decoded.duration
+    events[index].duration = Math.max(.18, Math.min(3.2, nextStart - events[index].startTime))
+  }
   const tracks: MusicTrack[] = CHANNELS.map(({ id }) => ({
     instrument: id,
     events: events.filter((event) => event.instrument === id),
@@ -212,7 +227,7 @@ export async function analyzeUpload(file: File, options: AnalyzeUploadOptions = 
     title: file.name.replace(/\.(mp3|wav)$/i, ''),
     analysisKind: 'five-channel-fallback',
     confirmedInstruments: [],
-    disclaimer: '浏览器端结果按旋律、低频、打击、持续音、纹理组织，不代表精确乐器分离。',
+    disclaimer: '依据音高稳定性、频谱平坦度、低频位置、瞬态强度与持续性分为旋律、低频、打击、持续音、纹理；浏览器端不把未知主奏强行标成古筝，也不代表精确乐器分离或名称识别。',
     metadata: {
       fileName: file.name,
       mimeType: file.type,

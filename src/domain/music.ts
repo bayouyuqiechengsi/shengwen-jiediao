@@ -10,6 +10,18 @@ export type SoundLayerId = InstrumentId | AnalysisChannelId
 
 export type ScaleDegree = 'gong' | 'shang' | 'jue' | 'zhi' | 'yu'
 
+export interface PhraseStep {
+  midi: number
+  beats: number
+  accent: number
+}
+
+export interface PhraseMotion {
+  key: string
+  beatMs: number
+  steps: PhraseStep[]
+}
+
 export interface MusicEvent {
   id: string
   source: EventSource
@@ -24,6 +36,8 @@ export interface MusicEvent {
   confidence: number
   visualPreset: string
   visualTimestamp?: number
+  phraseStep?: boolean
+  phrase?: PhraseMotion
 }
 
 export interface MusicTrack {

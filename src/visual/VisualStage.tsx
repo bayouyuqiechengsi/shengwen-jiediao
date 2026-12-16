@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import type { MusicEvent } from '../domain/music'
 import { animateAttackRing, animateInstrumentEvent } from './instrumentAnimations'
 import { buildNoteGeometry, durationWindow, projectEvent, type EventProjection } from './noteGeometry'
-import { TimeSliceManager } from './timeSlices'
+import { buildPhraseTrace } from './phraseGeometry'
 
 export type StageView = 'front' | 'timeline'
 
@@ -29,9 +29,47 @@ function InstrumentTexture({ event, size }: { event: MusicEvent; size: number })
       return <>{[-10, 0, 10].map((offset) => <path key={offset} className="visual-event__texture-node" d={`M ${-reach} ${offset} C ${-reach / 2} ${-32 + offset} ${reach / 2} ${36 + offset} ${reach} ${-8 + offset}`} />)}</>
     case 'qing':
       return <>{[.6, .86, 1.12].map((ratio) => <circle key={ratio} className="visual-event__texture-node" r={reach * ratio} strokeDasharray={`${8 + ratio * 5} 7`} />)}</>
+    case 'bass':
+      return <g className="analysis-texture analysis-texture--bass">
+        {[.5, .78, 1.06].map((ratio) => <ellipse key={ratio} className="visual-event__texture-node" rx={reach * ratio} ry={reach * ratio * .34} />)}
+      </g>
+    case 'percussion':
+      return <g className="analysis-texture analysis-texture--percussion">
+        {Array.from({ length: 10 }, (_, index) => <line key={index} className="visual-event__texture-node" x1="0" y1={-size * .28} x2="0" y2={-reach} transform={`rotate(${index * 36})`} />)}
+      </g>
+    case 'sustain':
+      return <g className="analysis-texture analysis-texture--sustain">
+        {[-18, -6, 6, 18].map((offset) => <path key={offset} className="visual-event__texture-node" d={`M ${offset} ${reach} C ${offset - 16} ${reach * .35} ${offset + 18} ${-reach * .35} ${offset} ${-reach}`} />)}
+      </g>
+    case 'texture':
+      return <g className="analysis-texture analysis-texture--texture">
+        {[-2, -1, 0, 1, 2].map((row) => <path key={row} className="visual-event__texture-node" d={`M ${-reach} ${row * 10} Q ${-reach / 2} ${row * 10 - 18} 0 ${row * 10} T ${reach} ${row * 10}`} />)}
+      </g>
     default:
       return <>{[.55, .8, 1.05].map((ratio) => <circle key={ratio} className="visual-event__texture-node" r={reach * ratio} />)}</>
   }
+}
+
+function PhraseTrace({ event, elapsed, size }: { event: MusicEvent; elapsed: number; size: number }) {
+  if (!event.phrase) return null
+  const trace = buildPhraseTrace(event.phrase, Math.min(elapsed, event.duration), 44 + size * .38)
+  const pentagon = trace.vertices.map((point) => `${point.x},${point.y}`).join(' ')
+  return (
+    <g className="phrase-trace">
+      <polygon className="phrase-trace__field" points={pentagon} />
+      <path className="phrase-trace__route" d={trace.path} />
+      {trace.points.map((point, index) => (
+        <circle
+          key={`${point.time}-${index}`}
+          className={`phrase-trace__point${point.accent > 1.1 ? ' is-accent' : ''}${index === 0 ? ' is-start' : ''}${index === trace.points.length - 1 ? ' is-end' : ''}`}
+          cx={point.x}
+          cy={point.y}
+          r={2.4 + point.accent * 1.8}
+        />
+      ))}
+      <circle className="phrase-trace__cursor" cx={trace.current.x} cy={trace.current.y} r="5.6" />
+    </g>
+  )
 }
 
 function DurationEndpoint({ event, projection, className }: { event: MusicEvent; projection: EventProjection; className: string }) {
@@ -59,7 +97,7 @@ function EventTrace({ event, age, view }: { event: MusicEvent; age: number; view
   const projection = projectEvent(event, { age: durationAges.onsetAge, view })
   const trailEnd = projectEvent(event, { age: durationAges.endAge, view })
   const isMelody = event.instrument === 'guzheng' || event.instrument === 'melody'
-  const isLong = event.duration >= 0.8
+  const isLong = event.duration >= 0.8 && !event.phrase
 
   useEffect(() => {
     if (nodeRef.current) animateInstrumentEvent(nodeRef.current, event)
@@ -88,7 +126,9 @@ function EventTrace({ event, age, view }: { event: MusicEvent; age: number; view
         opacity={projection.opacity}
       >
         <g ref={nodeRef} className="visual-event" style={{ color: geometry.color, opacity: geometry.opacity }}>
-          {isMelody ? (
+          {event.phrase ? (
+            <PhraseTrace event={event} elapsed={age} size={geometry.size} />
+          ) : isMelody ? (
             <>
               <path className="visual-event__motif" d={`M ${-geometry.size * 1.4} -12 Q 0 -28 ${geometry.size * 1.4} -12 M ${-geometry.size * 1.4} -4 Q 0 -20 ${geometry.size * 1.4} -4`} />
               <polygon className="visual-event__glyph" points={geometry.points} />
@@ -106,16 +146,14 @@ function EventTrace({ event, age, view }: { event: MusicEvent; age: number; view
 
 export function VisualStage({ events, view = 'front', title = '实时声纹空间' }: VisualStageProps) {
   const [clock, setClock] = useState(() => performance.now() / 1000)
-  const { liveEvents, aggregateCount } = useMemo(() => {
-    const manager = new TimeSliceManager()
-    manager.rebuild(events)
-    return {
-      liveEvents: manager.liveEvents().slice(-32),
-      aggregateCount: manager.snapshot().aggregate.eventCount,
-    }
-  }, [events])
-  const hasRealtimeEvents = liveEvents.some((event) => event.visualTimestamp !== undefined)
-  const latestScoreTime = liveEvents.reduce((latest, event) => Math.max(latest, event.startTime), 0)
+  const orderedEvents = useMemo(() => [...events].sort((left, right) => left.startTime - right.startTime), [events])
+  const hasRealtimeEvents = orderedEvents.some((event) => event.visualTimestamp !== undefined)
+  const latestScoreTime = orderedEvents.reduce((latest, event) => Math.max(latest, event.startTime), 0)
+  const eventAge = (event: MusicEvent) => event.visualTimestamp !== undefined
+    ? Math.max(0, clock - event.visualTimestamp)
+    : Math.max(0, latestScoreTime - event.startTime)
+  const liveEvents = orderedEvents.filter((event) => eventAge(event) - event.duration <= 18)
+  const aggregateCount = orderedEvents.length - liveEvents.length
 
   useEffect(() => {
     if (!hasRealtimeEvents) return
@@ -136,9 +174,7 @@ export function VisualStage({ events, view = 'front', title = '实时声纹空�
         </defs>
         <g className="visual-stage__camera">
           {liveEvents.map((event) => {
-            const age = event.visualTimestamp !== undefined
-              ? Math.max(0, clock - event.visualTimestamp)
-              : Math.max(0, latestScoreTime - event.startTime)
+            const age = eventAge(event)
             return <EventTrace key={event.id} event={event} age={age} view={view} />
           })}
         </g>

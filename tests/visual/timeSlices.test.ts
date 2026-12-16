@@ -71,7 +71,14 @@ describe('TimeSliceManager', () => {
 
     expect(events.length).toBeGreaterThan(1_500)
     expect(container.querySelectorAll('.visual-stage__svg *').length).toBeLessThanOrEqual(400)
-    expect(container.querySelectorAll('.visual-event').length).toBeLessThanOrEqual(40)
+    expect(container.querySelectorAll('.visual-event').length).toBeLessThanOrEqual(400)
+  })
+
+  it('keeps every event inside the 18-second depth horizon instead of dropping after 32 notes', () => {
+    const rapidPassage = Array.from({ length: 72 }, (_, index) => event(index, index / 6))
+    const { container } = render(createElement(VisualStage, { events: rapidPassage }))
+
+    expect(container.querySelectorAll('.visual-event')).toHaveLength(72)
   })
 
   it('renders accompaniment as a texture cluster and a long note as a duration channel', () => {
@@ -80,12 +87,37 @@ describe('TimeSliceManager', () => {
       instrument: 'pipa' as const,
       duration: 2.4,
       visualPreset: 'pipa-burst',
+      phrase: {
+        key: 'a', beatMs: 240,
+        steps: [
+          { midi: 66, beats: 1, accent: 1.6 },
+          { midi: 70, beats: .5, accent: .7 },
+          { midi: 73, beats: 1, accent: 1.2 },
+        ],
+      },
     }
-    const { container } = render(createElement(VisualStage, { events: [longPhrase] }))
+    const { container } = render(createElement(VisualStage, { events: [longPhrase, event(11, 1.2)] }))
 
-    expect(container.querySelector('.visual-event__glyph')).toBeNull()
-    expect(container.querySelectorAll('.visual-event__texture-node').length).toBeGreaterThan(1)
-    expect(container.querySelector('.visual-event__duration-path')).not.toBeNull()
-    expect(container.querySelectorAll('.visual-event__duration-endpoint')).toHaveLength(2)
+    expect(container.querySelector('[data-instrument="pipa"] .visual-event__glyph')).toBeNull()
+    expect(container.querySelector('.phrase-trace__route')).not.toBeNull()
+    expect(container.querySelectorAll('.phrase-trace__point').length).toBeGreaterThan(2)
+    expect(container.querySelector('.phrase-trace__point.is-start')).not.toBeNull()
+    expect(container.querySelector('.phrase-trace__point.is-end')).not.toBeNull()
+    expect(container.querySelector('.phrase-trace__cursor')).not.toBeNull()
+    expect(container.querySelector('.visual-event__duration-path')).toBeNull()
+  })
+
+  it('uses different visual grammars for analyzed bass, percussion, sustain, and texture', () => {
+    const channels = ['bass', 'percussion', 'sustain', 'texture'] as const
+    const analysisEvents = channels.map((instrument, index) => ({
+      ...event(30 + index, index * .1),
+      instrument,
+      visualPreset: `analysis-${instrument}`,
+    }))
+    const { container } = render(createElement(VisualStage, { events: analysisEvents }))
+
+    for (const instrument of channels) {
+      expect(container.querySelector(`[data-instrument="${instrument}"] .analysis-texture--${instrument}`)).not.toBeNull()
+    }
   })
 })

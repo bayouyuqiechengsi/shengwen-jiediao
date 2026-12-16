@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { AudioEngine } from '../../audio/audioEngine'
 import { getInstrument, INSTRUMENTS } from '../../domain/instruments'
-import type { InstrumentId, MusicEvent, ScaleDegree, Score } from '../../domain/music'
+import type { InstrumentId, MusicEvent, PhraseStep, ScaleDegree, Score } from '../../domain/music'
 import { polygonSides } from '../../domain/music'
 import { usePerformanceRecorder } from './usePerformanceRecorder'
 
@@ -24,28 +24,28 @@ interface PhraseKey {
   key: string
   instrument: Exclude<InstrumentId, 'guzheng'>
   label: string
-  pattern: readonly number[]
-  stepMs: number
+  steps: readonly PhraseStep[]
+  beatMs: number
 }
 
 const PHRASE_KEYS: readonly PhraseKey[] = [
-  { key: 'a', instrument: 'pipa', label: '轮指', pattern: [66, 70, 73, 70], stepMs: 260 },
-  { key: 's', instrument: 'pipa', label: '扫弦', pattern: [73, 70, 68, 66], stepMs: 220 },
-  { key: 'd', instrument: 'pipa', label: '挑轮', pattern: [66, 73, 70, 75], stepMs: 180 },
-  { key: 'f', instrument: 'pipa', label: '滚奏', pattern: [68, 70, 73, 75], stepMs: 150 },
-  { key: 'z', instrument: 'daruan', label: '低音型一', pattern: [49, 56, 53, 51], stepMs: 420 },
-  { key: 'x', instrument: 'daruan', label: '低音型二', pattern: [49, 53, 56, 53], stepMs: 380 },
-  { key: 'c', instrument: 'daruan', label: '切分低音', pattern: [56, 49, 53, 51], stepMs: 320 },
-  { key: 'v', instrument: 'daruan', label: '行进低音', pattern: [49, 51, 53, 56], stepMs: 300 },
-  { key: 'y', instrument: 'sheng', label: '和声云一', pattern: [66, 73, 70], stepMs: 720 },
-  { key: 'u', instrument: 'sheng', label: '和声云二', pattern: [70, 75, 73], stepMs: 680 },
-  { key: 'i', instrument: 'sheng', label: '和声云三', pattern: [66, 70, 75], stepMs: 640 },
-  { key: 'g', instrument: 'xiao', label: '气息句一', pattern: [66, 68, 70, 73], stepMs: 520 },
-  { key: 'h', instrument: 'xiao', label: '气息句二', pattern: [73, 70, 68, 66], stepMs: 560 },
-  { key: 'j', instrument: 'xiao', label: '回声句', pattern: [66, 73, 70], stepMs: 620 },
-  { key: 'b', instrument: 'qing', label: '清磬', pattern: [72, 79], stepMs: 760 },
-  { key: 'n', instrument: 'qing', label: '双磬', pattern: [72, 75, 79], stepMs: 620 },
-  { key: 'm', instrument: 'qing', label: '远磬', pattern: [79, 72], stepMs: 900 },
+  { key: 'a', instrument: 'pipa', label: '轮指', beatMs: 260, steps: [{ midi: 66, beats: 1, accent: 1.6 }, { midi: 70, beats: 1, accent: .72 }, { midi: 73, beats: .5, accent: 1.18 }, { midi: 70, beats: 1, accent: .78 }] },
+  { key: 's', instrument: 'pipa', label: '扫弦', beatMs: 230, steps: [{ midi: 73, beats: 1.5, accent: 1.7 }, { midi: 70, beats: .5, accent: .7 }, { midi: 68, beats: .5, accent: .86 }, { midi: 66, beats: 1, accent: 1.24 }] },
+  { key: 'd', instrument: 'pipa', label: '挑轮', beatMs: 190, steps: [{ midi: 66, beats: .5, accent: 1.45 }, { midi: 73, beats: 1, accent: .76 }, { midi: 70, beats: .5, accent: 1.2 }, { midi: 75, beats: 1.5, accent: .9 }] },
+  { key: 'f', instrument: 'pipa', label: '滚奏', beatMs: 160, steps: [{ midi: 68, beats: .5, accent: 1.25 }, { midi: 70, beats: .5, accent: .78 }, { midi: 73, beats: .5, accent: .92 }, { midi: 75, beats: 1, accent: 1.55 }] },
+  { key: 'z', instrument: 'daruan', label: '低音型一', beatMs: 420, steps: [{ midi: 49, beats: 1.5, accent: 1.7 }, { midi: 56, beats: .5, accent: .68 }, { midi: 53, beats: 1, accent: 1.15 }, { midi: 51, beats: 1, accent: .82 }] },
+  { key: 'x', instrument: 'daruan', label: '低音型二', beatMs: 380, steps: [{ midi: 49, beats: 1, accent: 1.5 }, { midi: 53, beats: 1, accent: .75 }, { midi: 56, beats: 2, accent: 1.3 }, { midi: 53, beats: .5, accent: .7 }] },
+  { key: 'c', instrument: 'daruan', label: '切分低音', beatMs: 320, steps: [{ midi: 56, beats: .5, accent: 1.25 }, { midi: 49, beats: 1.5, accent: 1.65 }, { midi: 53, beats: .5, accent: .72 }, { midi: 51, beats: 1, accent: 1.05 }] },
+  { key: 'v', instrument: 'daruan', label: '行进低音', beatMs: 300, steps: [{ midi: 49, beats: 1, accent: 1.4 }, { midi: 51, beats: 1, accent: .8 }, { midi: 53, beats: 1, accent: 1.08 }, { midi: 56, beats: 1, accent: .9 }] },
+  { key: 'y', instrument: 'sheng', label: '和声云一', beatMs: 680, steps: [{ midi: 66, beats: 2, accent: 1.45 }, { midi: 73, beats: 1, accent: .78 }, { midi: 70, beats: 1.5, accent: 1.12 }] },
+  { key: 'u', instrument: 'sheng', label: '和声云二', beatMs: 620, steps: [{ midi: 70, beats: 1, accent: 1.28 }, { midi: 75, beats: 2.5, accent: 1.52 }, { midi: 73, beats: .5, accent: .72 }] },
+  { key: 'i', instrument: 'sheng', label: '和声云三', beatMs: 590, steps: [{ midi: 66, beats: 1.5, accent: 1.35 }, { midi: 70, beats: .5, accent: .74 }, { midi: 75, beats: 2, accent: 1.58 }] },
+  { key: 'g', instrument: 'xiao', label: '气息句一', beatMs: 500, steps: [{ midi: 66, beats: 1.5, accent: 1.35 }, { midi: 68, beats: .5, accent: .68 }, { midi: 70, beats: 1, accent: .92 }, { midi: 73, beats: 2, accent: 1.42 }] },
+  { key: 'h', instrument: 'xiao', label: '气息句二', beatMs: 540, steps: [{ midi: 73, beats: 2, accent: 1.5 }, { midi: 70, beats: 1, accent: .76 }, { midi: 68, beats: .5, accent: .7 }, { midi: 66, beats: 1.5, accent: 1.18 }] },
+  { key: 'j', instrument: 'xiao', label: '回声句', beatMs: 610, steps: [{ midi: 66, beats: 1, accent: 1.25 }, { midi: 73, beats: 2, accent: 1.55 }, { midi: 70, beats: 1.5, accent: .84 }] },
+  { key: 'b', instrument: 'qing', label: '清磬', beatMs: 720, steps: [{ midi: 72, beats: 1, accent: 1.7 }, { midi: 79, beats: 3, accent: .75 }] },
+  { key: 'n', instrument: 'qing', label: '双磬', beatMs: 600, steps: [{ midi: 72, beats: 1, accent: 1.65 }, { midi: 75, beats: .5, accent: .72 }, { midi: 79, beats: 2.5, accent: 1.3 }] },
+  { key: 'm', instrument: 'qing', label: '远磬', beatMs: 820, steps: [{ midi: 79, beats: 2.5, accent: 1.55 }, { midi: 72, beats: 1.5, accent: .7 }] },
 ] as const
 
 const PHRASE_GROUPS: ReadonlyArray<{ instrument: Exclude<InstrumentId, 'guzheng'>; keys: string }> = [
@@ -90,6 +90,10 @@ export function PlayPanel({
   const recorder = usePerformanceRecorder(nowSeconds)
   const liveKeys = useRef(new Set<string>())
   const heldPhrases = useRef(new Map<string, HeldPhrase>())
+  const onVisualEventRef = useRef(onVisualEvent)
+  const onVisualEventEndRef = useRef(onVisualEventEnd)
+  onVisualEventRef.current = onVisualEvent
+  onVisualEventEndRef.current = onVisualEventEnd
   const phraseByKey = useMemo(() => new Map(PHRASE_KEYS.map((phrase) => [phrase.key, phrase])), [])
 
   const triggerMelody = useCallback((key: string) => {
@@ -112,13 +116,13 @@ export function PlayPanel({
     }
     void audioEngine.playEvent(event).catch(() => setMessage('请先点击“进入体验”开启声音'))
     recorder.record(event)
-    onVisualEvent?.(event)
+    onVisualEventRef.current?.(event)
     setMessage(`古筝主旋律 · ${note.label}`)
-  }, [audioEngine, disabledInstruments, onVisualEvent, recorder.record])
+  }, [audioEngine, disabledInstruments, recorder.record])
 
   const startPhrase = useCallback((key: string) => {
     const phrase = phraseByKey.get(key)
-    if (!phrase || heldPhrases.current.has(key) || disabledInstruments.includes(phrase.instrument)) return
+    if (!phrase || heldPhrases.current.has(key)) return
     const definition = getInstrument(phrase.instrument)
     eventSequence += 1
     const eventId = `phrase-${eventSequence}`
@@ -128,38 +132,43 @@ export function PlayPanel({
       instrument: phrase.instrument,
       startTime: 0,
       duration: 30,
-      midi: phrase.pattern[0],
+      midi: phrase.steps[0].midi,
       pitch: '预设乐句',
-      frequency: 440 * 2 ** ((phrase.pattern[0] - 69) / 12),
+      frequency: 440 * 2 ** ((phrase.steps[0].midi - 69) / 12),
       scaleDegree: 'gong',
       velocity: 0.82,
       confidence: 1,
       visualPreset: definition.visualPreset,
+      phrase: { key: phrase.key, beatMs: phrase.beatMs, steps: phrase.steps.map((step) => ({ ...step })) },
     }
     const held: HeldPhrase = { eventId, instrument: phrase.instrument, startedAt: nowSeconds() }
     heldPhrases.current.set(key, held)
     recorder.record(visualEvent)
-    onVisualEvent?.(visualEvent)
+    onVisualEventRef.current?.(visualEvent)
     setMessage(`${definition.label} · ${phrase.label}（松键结束）`)
 
     let step = 0
     const playStep = () => {
       if (!heldPhrases.current.has(key)) return
-      const midi = phrase.pattern[step % phrase.pattern.length]
+      const phraseStep = phrase.steps[step % phrase.steps.length]
+      const midi = phraseStep.midi
+      const stepDuration = phrase.beatMs * phraseStep.beats
       const audioEvent: MusicEvent = {
         ...visualEvent,
         id: `${eventId}-step-${step}`,
-        duration: Math.max(0.14, phrase.stepMs / 1000 * 0.92),
+        duration: Math.max(0.14, stepDuration / 1000 * 0.92),
         midi,
         frequency: 440 * 2 ** ((midi - 69) / 12),
         scaleDegree: DEGREE_BY_STEP[step % DEGREE_BY_STEP.length],
+        velocity: Math.min(1, .52 + phraseStep.accent * .28),
+        phraseStep: true,
       }
       void audioEngine.playEvent(audioEvent)
       step += 1
-      held.timer = window.setTimeout(playStep, phrase.stepMs)
+      held.timer = window.setTimeout(playStep, stepDuration)
     }
     playStep()
-  }, [audioEngine, disabledInstruments, nowSeconds, onVisualEvent, phraseByKey, recorder.record])
+  }, [audioEngine, nowSeconds, phraseByKey, recorder.record])
 
   const stopPhrase = useCallback((key: string) => {
     const held = heldPhrases.current.get(key)
@@ -169,9 +178,9 @@ export function PlayPanel({
     heldPhrases.current.delete(key)
     audioEngine.stopInstrument(held.instrument)
     recorder.updateDuration(held.eventId, duration)
-    onVisualEventEnd?.(held.eventId, duration)
+    onVisualEventEndRef.current?.(held.eventId, duration)
     setMessage(`${getInstrument(held.instrument).label} · 乐句完成 ${duration.toFixed(2)}s`)
-  }, [audioEngine, nowSeconds, onVisualEventEnd, recorder.updateDuration])
+  }, [audioEngine, nowSeconds, recorder.updateDuration])
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -208,7 +217,7 @@ export function PlayPanel({
         </article>
         {PHRASE_GROUPS.map((group) => {
           const definition = getInstrument(group.instrument)
-          const disabled = disabledInstruments.includes(group.instrument)
+          const usesBackupVoice = disabledInstruments.includes(group.instrument)
           return (
             <article
               key={group.instrument}
@@ -217,14 +226,13 @@ export function PlayPanel({
               style={{ '--instrument-color': definition.color } as CSSProperties}
             >
               <span>{definition.role}</span><strong>{definition.label}</strong><kbd>{group.keys}</kbd>
-              <small>{disabled ? '音色加载失败' : '按住播放预设乐句'}</small>
+              <small>{usesBackupVoice ? '采样不可用 · 使用合成备用音色' : '按住播放预设乐句'}</small>
               <div className="instrument-keymap__touch" aria-label={`${definition.label}预设乐句`}>
                 {PHRASE_KEYS.filter((item) => item.instrument === group.instrument).map((phrase) => (
                   <button
                     key={phrase.key}
                     type="button"
-                    disabled={disabled}
-                    aria-label={`${definition.label} ${phrase.key.toUpperCase()} ${disabled ? '音色加载失败' : phrase.label}`}
+                    aria-label={`${definition.label} ${phrase.key.toUpperCase()} ${usesBackupVoice ? '备用音色' : phrase.label}`}
                     onPointerDown={() => startPhrase(phrase.key)}
                     onPointerUp={() => stopPhrase(phrase.key)}
                     onPointerCancel={() => stopPhrase(phrase.key)}

@@ -23,6 +23,7 @@ function makeBackend(): AudioBackend {
     unlock: vi.fn(async () => undefined),
     load: vi.fn(async (url: string) => ({ url })),
     playSample: vi.fn(),
+    playPhraseVoice: vi.fn(),
     playBuffer: vi.fn(async () => undefined),
     pause: vi.fn(),
     resume: vi.fn(async () => undefined),
@@ -64,6 +65,31 @@ describe('AudioEngine', () => {
     expect(errors).toEqual(['pipa'])
     await expect(engine.playEvent({ ...event, instrument: 'pipa' })).resolves.toBe(false)
     await expect(engine.playEvent(event)).resolves.toBe(true)
+  })
+
+  it('adds an audible phrase voice to every non-melody preset step', async () => {
+    const backend = makeBackend() as AudioBackend & { playPhraseVoice: ReturnType<typeof vi.fn> }
+    backend.playPhraseVoice = vi.fn()
+    const engine = createAudioEngine({ backend })
+    await engine.unlock()
+    await engine.loadSamples()
+
+    await engine.playEvent({ ...event, id: 'phrase-step', instrument: 'pipa', phraseStep: true } as MusicEvent)
+
+    expect(backend.playSample).toHaveBeenCalledTimes(1)
+    expect(backend.playPhraseVoice).toHaveBeenCalledTimes(1)
+  })
+
+  it('uses the phrase voice when an instrument sample cannot be decoded', async () => {
+    const backend = makeBackend() as AudioBackend & { playPhraseVoice: ReturnType<typeof vi.fn> }
+    backend.playPhraseVoice = vi.fn()
+    vi.mocked(backend.load).mockRejectedValue(new Error('decode failed'))
+    const engine = createAudioEngine({ backend })
+    await engine.unlock()
+    await engine.loadSamples()
+
+    await expect(engine.playEvent({ ...event, instrument: 'daruan', phraseStep: true } as MusicEvent)).resolves.toBe(true)
+    expect(backend.playPhraseVoice).toHaveBeenCalledTimes(1)
   })
 
   it('delegates reference transport and cleanup to the audio backend', async () => {

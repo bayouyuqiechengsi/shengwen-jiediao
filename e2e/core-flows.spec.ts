@@ -16,8 +16,11 @@ test('desktop core creation, analysis, AI disclosure, and export flows', async (
 
   await page.keyboard.down('a')
   await page.waitForTimeout(620)
+  await expect(page.locator('.phrase-trace__route')).toBeVisible()
+  await expect(page.locator('.phrase-trace__point.is-accent').first()).toBeVisible()
   await page.keyboard.up('a')
   await expect(page.getByText(/琵琶 · 乐句完成/)).toBeVisible()
+  await page.screenshot({ path: 'test-results/qa-phrase-path.png', fullPage: true })
 
   await page.getByRole('button', { name: '开始录制' }).click()
   await page.keyboard.press('q')
@@ -48,6 +51,10 @@ test('desktop core creation, analysis, AI disclosure, and export flows', async (
   })
   await expect(page.getByRole('alert')).toContainText('仅支持 MP3 或 WAV')
   await expect(page.getByRole('heading', { name: '春江花月夜' })).toBeVisible()
+
+  await page.getByLabel('上传 MP3 或 WAV').setInputFiles('public/audio/instruments/pipa-fs4.mp3')
+  await expect(page.getByRole('heading', { name: 'pipa-fs4' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /旋律，活动占比/ })).toBeVisible()
 
   await page.getByRole('button', { name: 'AI COMPOSE' }).click()
   await expect(page.getByText(/当前版本只展示交互流程/)).toBeVisible()

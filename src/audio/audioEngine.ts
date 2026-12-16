@@ -16,6 +16,7 @@ export interface AudioBackend {
   unlock(): Promise<void>
   load(url: string): Promise<unknown>
   playSample(sample: unknown, event: MusicEvent, baseMidi: number): void
+  playPhraseVoice(event: MusicEvent): void
   playBuffer(url: string, offset: number): Promise<void>
   pause(): void
   resume(): Promise<void>
@@ -56,6 +57,7 @@ class ToneBackend implements AudioBackend {
   private referenceStartedAt = 0
   private referencePlaying = false
   private transientPlayers = new Map<Tone.Player, InstrumentId>()
+  private phraseVoices = new Map<Tone.Synth, InstrumentId>()
 
   now() {
     return Tone.now()
@@ -80,6 +82,29 @@ class ToneBackend implements AudioBackend {
       this.transientPlayers.delete(player)
       player.dispose()
     }, Math.max(600, event.duration * 1200))
+  }
+
+  playPhraseVoice(event: MusicEvent) {
+    const oscillatorByInstrument: Record<InstrumentId, 'triangle' | 'sine' | 'square'> = {
+      guzheng: 'triangle', pipa: 'triangle', daruan: 'sine', sheng: 'square', xiao: 'sine', qing: 'sine',
+    }
+    const synth = new Tone.Synth({
+      oscillator: { type: oscillatorByInstrument[event.instrument as InstrumentId] },
+      envelope: {
+        attack: event.instrument === 'sheng' || event.instrument === 'xiao' ? 0.08 : 0.006,
+        decay: 0.12,
+        sustain: event.instrument === 'sheng' || event.instrument === 'xiao' ? 0.62 : 0.24,
+        release: 0.18,
+      },
+    }).toDestination()
+    synth.volume.value = -14 + event.velocity * 7
+    const instrument = event.instrument as InstrumentId
+    this.phraseVoices.set(synth, instrument)
+    synth.triggerAttackRelease(event.frequency, Math.max(0.12, event.duration))
+    window.setTimeout(() => {
+      this.phraseVoices.delete(synth)
+      synth.dispose()
+    }, Math.max(800, event.duration * 1_400))
   }
 
   async playBuffer(url: string, offset: number) {
@@ -114,6 +139,12 @@ class ToneBackend implements AudioBackend {
       player.dispose()
       this.transientPlayers.delete(player)
     }
+    for (const [synth, voiceInstrument] of this.phraseVoices) {
+      if (voiceInstrument !== instrument) continue
+      synth.triggerRelease()
+      this.phraseVoices.delete(synth)
+      window.setTimeout(() => synth.dispose(), 220)
+    }
   }
 
   private startReferencePlayer() {
@@ -138,6 +169,8 @@ class ToneBackend implements AudioBackend {
     this.stopReferencePlayer()
     for (const player of this.transientPlayers.keys()) player.dispose()
     this.transientPlayers.clear()
+    for (const synth of this.phraseVoices.keys()) synth.dispose()
+    this.phraseVoices.clear()
   }
 }
 
@@ -184,9 +217,10 @@ export function createAudioEngine(options: { backend?: AudioBackend } = {}): Aud
       if (!(event.instrument in BASE_MIDI)) return false
       const instrument = event.instrument as InstrumentId
       const sample = samples.get(instrument)
-      if (!sample || failed.has(instrument)) return false
-      backend.playSample(sample, event, BASE_MIDI[instrument])
-      return true
+      const hasSample = Boolean(sample) && !failed.has(instrument)
+      if (hasSample) backend.playSample(sample, event, BASE_MIDI[instrument])
+      if (event.phraseStep) backend.playPhraseVoice(event)
+      return hasSample || Boolean(event.phraseStep)
     },
     async playBuffer(url, offset = 0) {
       if (!unlocked) throw new Error('Audio is locked; call unlock() from a user gesture first')

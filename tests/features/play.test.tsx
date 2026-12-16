@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
+import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PlayPanel } from '../../src/features/play/PlayPanel'
 import type { AudioEngine } from '../../src/audio/audioEngine'
@@ -72,6 +73,8 @@ describe('PlayPanel', () => {
     expect(audio.playEvent).toHaveBeenCalledTimes(3)
     expect(onVisualEvent.mock.calls[0][0].instrument).toBe('pipa')
     expect(onVisualEvent.mock.calls[0][0].visualPreset).toBe('pipa-burst')
+    expect(onVisualEvent.mock.calls[0][0].phrase.steps).toHaveLength(4)
+    expect(vi.mocked(audio.playEvent).mock.calls.every(([event]) => event.phraseStep)).toBe(true)
 
     now = 10.72
     fireEvent.keyUp(window, { key: 'a' })
@@ -79,6 +82,39 @@ describe('PlayPanel', () => {
     const callsAtRelease = vi.mocked(audio.playEvent).mock.calls.length
     vi.advanceTimersByTime(1_000)
     expect(audio.playEvent).toHaveBeenCalledTimes(callsAtRelease)
+  })
+
+  it('assigns different pitch-and-rhythm paths to different keys of one instrument', () => {
+    const onVisualEvent = vi.fn()
+    render(<PlayPanel audioEngine={engine()} onVisualEvent={onVisualEvent} />)
+
+    fireEvent.keyDown(window, { key: 'a' })
+    fireEvent.keyUp(window, { key: 'a' })
+    fireEvent.keyDown(window, { key: 's' })
+    fireEvent.keyUp(window, { key: 's' })
+
+    const [aPhrase, sPhrase] = onVisualEvent.mock.calls.map(([event]) => event.phrase)
+    expect(aPhrase.steps).not.toEqual(sPhrase.steps)
+    expect(aPhrase.steps.some((step: { accent: number }) => step.accent > 1)).toBe(true)
+    expect(sPhrase.steps.some((step: { beats: number }) => step.beats !== 1)).toBe(true)
+  })
+
+  it('does not release a held phrase when its visual event rerenders the parent', () => {
+    vi.useFakeTimers()
+    const audio = engine()
+    function Harness() {
+      const [, setEvents] = useState(0)
+      return <PlayPanel audioEngine={audio} onVisualEvent={() => setEvents((count) => count + 1)} />
+    }
+    render(<Harness />)
+
+    fireEvent.keyDown(window, { key: 'a' })
+    vi.advanceTimersByTime(620)
+
+    expect(audio.stopInstrument).not.toHaveBeenCalled()
+    expect(audio.playEvent).toHaveBeenCalledTimes(3)
+    fireEvent.keyUp(window, { key: 'a' })
+    expect(audio.stopInstrument).toHaveBeenCalledWith('pipa')
   })
 
   it('records every press in time order and returns one score for shared replay', () => {
@@ -104,7 +140,7 @@ describe('PlayPanel', () => {
     expect(score.mode).toBe('play')
   })
 
-  it('supports touch notes and disables only a missing instrument', () => {
+  it('keeps a missing sample playable through the synthesized backup voice', () => {
     const onVisualEvent = vi.fn()
     render(
       <PlayPanel
@@ -114,10 +150,14 @@ describe('PlayPanel', () => {
       />,
     )
 
-    expect(screen.getAllByRole('button', { name: /琵琶.*音色加载失败/ })).toHaveLength(4)
-    expect(screen.getAllByRole('button', { name: /琵琶.*音色加载失败/ }).every((button) => button.hasAttribute('disabled'))).toBe(true)
+    const pipaButtons = screen.getAllByRole('button', { name: /琵琶.*备用音色/ })
+    expect(pipaButtons).toHaveLength(4)
+    expect(pipaButtons.every((button) => !button.hasAttribute('disabled'))).toBe(true)
+    fireEvent.pointerDown(pipaButtons[0])
+    fireEvent.pointerUp(pipaButtons[0])
+    expect(onVisualEvent.mock.calls[0][0].instrument).toBe('pipa')
     fireEvent.click(screen.getByRole('button', { name: '宫 Q' }))
-    expect(onVisualEvent.mock.calls[0][0].scaleDegree).toBe('gong')
+    expect(onVisualEvent.mock.calls[1][0].scaleDegree).toBe('gong')
     expect(screen.getByRole('button', { name: '宫 Q' })).not.toBeDisabled()
   })
 })

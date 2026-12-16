@@ -45,3 +45,16 @@ polygon.visual-event__texture-node{fill:color-mix(in srgb,currentColor 16%,trans
 .event-log-panel{position:fixed;z-index:90;right:0;top:var(--header-h);bottom:0;width:min(620px,calc(100% - 24px));padding:18px;background:#080d16;border-left:1px solid var(--line-bright);box-shadow:-24px 0 70px #000}.event-log-panel>button{position:absolute;right:16px;top:10px;border:0;background:none;font-size:26px}.event-data-table header{display:flex;justify-content:space-between;align-items:center;padding-right:46px}.event-data-table header div>*{display:block}.event-data-table header small{color:var(--accent);letter-spacing:.15em}.event-data-table header strong{margin-top:4px;font:500 22px var(--serif)}.event-data-table header button{padding:0 16px;border:1px solid var(--line-bright);background:transparent}.event-data-table__scroll{height:calc(100vh - 180px);margin-top:18px;overflow:auto;border-top:1px solid var(--line)}.event-data-table table{width:100%;border-collapse:collapse;font-size:11px}.event-data-table th,.event-data-table td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:left}.event-data-table th{position:sticky;top:0;background:#080d16;color:var(--muted);font-weight:400}.event-data-table td{color:#bec7d3}.event-data-table>p{color:var(--dim);font-size:10px}
 
 @media(max-width:900px){.instrument-keymap{min-width:136px;border:1px solid var(--line);border-left:2px solid var(--instrument-color,var(--accent))}.instrument-keymap__touch{display:none}.event-log-panel{top:64px;width:100%;padding:14px}.event-data-table__scroll{height:calc(100vh - 160px)}}
+
+/* Preset phrase paths and analyzed acoustic-role textures */
+.phrase-trace__field{fill:none;stroke:currentColor;stroke-width:.7;stroke-dasharray:2 7;opacity:.2}
+.phrase-trace__route{fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;opacity:.62;filter:url(#note-glow)}
+.phrase-trace__point{fill:#090d15;stroke:currentColor;stroke-width:1.5;opacity:.72}
+.phrase-trace__point.is-accent{fill:currentColor;opacity:.95;filter:url(#note-glow)}
+.phrase-trace__point.is-start{stroke-width:3}.phrase-trace__point.is-end{stroke-dasharray:2 2}
+.phrase-trace__cursor{fill:#f8f4ec;stroke:currentColor;stroke-width:3;filter:url(#note-glow);animation:phrase-cursor-pulse 540ms ease-in-out infinite alternate}
+@keyframes phrase-cursor-pulse{from{r:4.5;opacity:.72}to{r:6.5;opacity:1}}
+.analysis-texture--bass .visual-event__texture-node{stroke-width:2.5}
+.analysis-texture--percussion .visual-event__texture-node{stroke-width:1.8;stroke-linecap:round}
+.analysis-texture--sustain .visual-event__texture-node{stroke-width:3;opacity:.32}
+.analysis-texture--texture .visual-event__texture-node{stroke-width:1;stroke-dasharray:3 4}

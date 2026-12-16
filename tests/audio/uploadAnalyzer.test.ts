@@ -10,6 +10,15 @@ function decodedAudio(): DecodedAudio {
   return { sampleRate: 44_100, duration: 2, channels: [samples] }
 }
 
+function tonalMelodyAudio(): DecodedAudio {
+  const sampleRate = 44_100
+  const samples = new Float32Array(sampleRate * 2)
+  for (let index = 0; index < samples.length; index += 1) {
+    samples[index] = Math.sin(index / sampleRate * Math.PI * 2 * 440) * .18
+  }
+  return { sampleRate, duration: 2, channels: [samples] }
+}
+
 describe('analyzeUpload', () => {
   it.each([
     ['sample.mp3', 'audio/mpeg'],
@@ -52,5 +61,17 @@ describe('analyzeUpload', () => {
     ))).toBe(true)
     expect(result.confirmedInstruments).toEqual([])
     expect(result.disclaimer).toMatch(/不代表精确乐器分离/)
+  })
+
+  it('recognizes a stable pitched line as melody instead of treating every onset as percussion', async () => {
+    const result = await analyzeUpload(new File(['audio'], 'tonal.wav', { type: 'audio/wav' }), {
+      decodeAudio: vi.fn(async () => tonalMelodyAudio()),
+    })
+    const melody = result.score.tracks.find((track) => track.instrument === 'melody')?.events ?? []
+    const percussion = result.score.tracks.find((track) => track.instrument === 'percussion')?.events ?? []
+
+    expect(melody.length).toBeGreaterThan(0)
+    expect(melody.length).toBeGreaterThan(percussion.length)
+    expect(melody[0].duration).toBeGreaterThan(.8)
   })
 })
