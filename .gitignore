@@ -4,6 +4,7 @@ playwright-report/
 test-results/
 .superpowers/
 .DS_Store
+._*
 *.log
 __pycache__/
 *.pyc
