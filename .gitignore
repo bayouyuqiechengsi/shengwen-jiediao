@@ -6,5 +6,8 @@ test-results/
 .DS_Store
 ._*
 *.log
+*.tsbuildinfo
+vite.config.js
+vite.config.d.ts
 __pycache__/
 *.pyc
