@@ -7,6 +7,6 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: './tests/setup.ts',
     css: true,
-    exclude: ['**/node_modules/**', '**/dist/**', '**/._*'],
+    exclude: ['**/node_modules/**', '**/dist/**', '**/e2e/**', '**/._*'],
   },
 })

@@ -1,6 +1,10 @@
+import { createElement } from 'react'
+import { render } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
+import referenceScore from '../../public/data/reference-score.json'
+import { VisualStage } from '../../src/visual/VisualStage'
 import { TimeSliceManager } from '../../src/visual/timeSlices'
-import type { MusicEvent } from '../../src/domain/music'
+import type { MusicEvent, Score } from '../../src/domain/music'
 
 function event(id: number, startTime = id): MusicEvent {
   return {
@@ -52,5 +56,15 @@ describe('TimeSliceManager', () => {
     manager.rebuild([event(3, 3), event(4, 4)], 4)
 
     expect(manager.liveEvents().map((item) => item.id)).toEqual(['event-3', 'event-4'])
+  })
+
+  it('bounds the live SVG tree for the full 10-minute reference score', () => {
+    const score = referenceScore as Score
+    const events = score.tracks.flatMap((track) => track.events)
+    const { container } = render(createElement(VisualStage, { events }))
+
+    expect(events.length).toBeGreaterThan(1_500)
+    expect(container.querySelectorAll('.visual-stage__svg *').length).toBeLessThanOrEqual(400)
+    expect(container.querySelectorAll('.visual-event').length).toBeLessThanOrEqual(40)
   })
 })

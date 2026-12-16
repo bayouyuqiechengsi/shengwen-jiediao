@@ -12,6 +12,26 @@ export interface VisualStageProps {
   title?: string
 }
 
+function InstrumentMotif({ event, size }: { event: MusicEvent; size: number }) {
+  const reach = Math.max(28, size * 1.35)
+  switch (event.instrument) {
+    case 'guzheng':
+      return <path className="visual-event__motif" d={`M ${-reach} -12 Q 0 -28 ${reach} -12 M ${-reach} -4 Q 0 -20 ${reach} -4 M ${-reach} 4 Q 0 -12 ${reach} 4`} />
+    case 'pipa':
+      return <path className="visual-event__motif" d={`M -${reach} 0 L -${size} 0 M ${size} 0 L ${reach} 0 M 0 -${reach} L 0 -${size} M 0 ${size} L 0 ${reach}`} />
+    case 'daruan':
+      return <circle className="visual-event__motif" r={reach} />
+    case 'sheng':
+      return <path className="visual-event__motif" d={`M -24 18 V -18 M -12 18 V -32 M 0 18 V -42 M 12 18 V -28 M 24 18 V -14`} />
+    case 'xiao':
+      return <path className="visual-event__motif" d={`M ${-reach} 12 C ${-reach / 2} -28 ${reach / 2} 38 ${reach} -8`} />
+    case 'qing':
+      return <><circle className="visual-event__motif" r={reach * .78} /><circle className="visual-event__motif" r={reach} /></>
+    default:
+      return <circle className="visual-event__motif" r={reach * .8} />
+  }
+}
+
 function EventTrace({ event }: { event: MusicEvent }) {
   const geometry = buildNoteGeometry(event)
   const nodeRef = useRef<SVGGElement>(null)
@@ -28,23 +48,27 @@ function EventTrace({ event }: { event: MusicEvent }) {
 
   return (
     <g
-      ref={nodeRef}
-      className="visual-event"
       data-instrument={event.instrument}
       data-preset={event.visualPreset}
       transform={`translate(${x} ${geometry.y})`}
-      style={{ color: geometry.color, opacity: geometry.opacity }}
     >
-      <line className="visual-event__stem" x1="0" y1="0" x2="0" y2={Math.min(110, 28 + event.duration * 60)} />
-      <polygon className="visual-event__glyph" points={geometry.points} />
-      <circle className="visual-event__core" r="2.7" />
-      {showAttack && (
-        <circle
-          ref={attackRef}
-          className="visual-event__attack"
-          r={geometry.size * 0.72}
-        />
-      )}
+      <g
+        ref={nodeRef}
+        className="visual-event"
+        style={{ color: geometry.color, opacity: geometry.opacity }}
+      >
+        <line className="visual-event__stem" x1="0" y1="0" x2="0" y2={Math.min(110, 28 + event.duration * 60)} />
+        <InstrumentMotif event={event} size={geometry.size} />
+        <polygon className="visual-event__glyph" points={geometry.points} />
+        <circle className="visual-event__core" r="2.7" />
+        {showAttack && (
+          <circle
+            ref={attackRef}
+            className="visual-event__attack"
+            r={geometry.size * 0.72}
+          />
+        )}
+      </g>
     </g>
   )
 }
@@ -54,7 +78,7 @@ export function VisualStage({ events, view = 'front', title = '实时声纹空�
     const manager = new TimeSliceManager()
     manager.rebuild(events)
     return {
-      liveEvents: manager.liveEvents(),
+      liveEvents: manager.liveEvents().slice(-40),
       aggregateCount: manager.snapshot().aggregate.eventCount,
     }
   }, [events])

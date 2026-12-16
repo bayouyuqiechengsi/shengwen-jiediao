@@ -1,0 +1,19 @@
+:root {
+  color-scheme: dark;
+  --bg: #080b12; --bg-deep: #05070c; --surface: #0d131d; --surface-raised: #111925;
+  --line: #283341; --line-bright: #46566a; --text: #f3efe7; --muted: #929eae; --dim: #596676; --accent: #f0bc64;
+  --instrument-guzheng: #f0bc64; --instrument-pipa: #ef7d6c; --instrument-daruan: #9d78df;
+  --instrument-sheng: #78c5a6; --instrument-xiao: #72a9d8; --instrument-qing: #c9d1dc;
+  --channel-melody: #f0bc64; --channel-bass: #9d78df; --channel-percussion: #ef7d6c;
+  --channel-sustain: #78c5a6; --channel-texture: #72a9d8;
+  --serif: "Songti SC", "Noto Serif SC", "STSong", serif; --sans: Inter, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --radius-sm: 4px; --radius-md: 10px; --header-h: 72px;
+  font-family: var(--sans); background: var(--bg); color: var(--text); font-synthesis: none;
+}
+* { box-sizing: border-box; }
+html, body, #root { margin: 0; min-width: 320px; min-height: 100%; }
+body { min-height: 100vh; overflow-x: hidden; background: var(--bg); }
+button, input, select { font: inherit; }
+button { min-height: 44px; color: inherit; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+button:disabled { cursor: not-allowed; opacity: .45; }
