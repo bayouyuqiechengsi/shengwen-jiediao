@@ -1,4 +1,5 @@
 import { useReducer } from 'react'
+import { AiPlaceholder } from '../features/ai/AiPlaceholder'
 import { appReducer, initialAppState } from './appReducer'
 
 export function App() {
@@ -24,6 +25,7 @@ export function App() {
           </button>
         ))}
       </nav>
+      {state.mode === 'ai' && <AiPlaceholder />}
     </main>
   )
 }
