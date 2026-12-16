@@ -14,6 +14,10 @@ test('desktop core creation, analysis, AI disclosure, and export flows', async (
   await expect(pipaVolume).toHaveValue('42')
   await pipaVolume.fill('35')
   await expect(pipaVolume).toHaveValue('35')
+  const pipaSpeed = page.getByRole('slider', { name: '琵琶乐句速度' })
+  await expect(pipaSpeed).toHaveValue('75')
+  await pipaSpeed.fill('50')
+  await expect(pipaSpeed).toHaveValue('50')
   await page.locator('.stage-wrap').click({ position: { x: 24, y: 24 } })
 
   await page.keyboard.press('q')

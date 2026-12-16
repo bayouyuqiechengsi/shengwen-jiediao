@@ -66,6 +66,14 @@ const DEFAULT_INSTRUMENT_VOLUMES: Record<InstrumentId, number> = {
   xiao: 30,
   qing: 22,
 }
+type AccompanimentInstrument = Exclude<InstrumentId, 'guzheng'>
+const DEFAULT_PHRASE_SPEEDS: Record<AccompanimentInstrument, number> = {
+  pipa: 75,
+  daruan: 75,
+  sheng: 75,
+  xiao: 75,
+  qing: 75,
+}
 
 function InstrumentVolumeControl({
   instrument,
@@ -91,6 +99,34 @@ function InstrumentVolumeControl({
         onChange={(event) => onChange(instrument, Number(event.currentTarget.value))}
       />
       <output>{value}%</output>
+    </label>
+  )
+}
+
+function PhraseSpeedControl({
+  instrument,
+  label,
+  value,
+  onChange,
+}: {
+  instrument: AccompanimentInstrument
+  label: string
+  value: number
+  onChange: (instrument: AccompanimentInstrument, value: number) => void
+}) {
+  return (
+    <label className="instrument-volume instrument-speed">
+      <span>速度</span>
+      <input
+        type="range"
+        min="50"
+        max="150"
+        step="5"
+        value={value}
+        aria-label={`${label}乐句速度`}
+        onChange={(event) => onChange(instrument, Number(event.currentTarget.value))}
+      />
+      <output>{(value / 100).toFixed(2)}×</output>
     </label>
   )
 }
@@ -123,6 +159,8 @@ export function PlayPanel({
 }: PlayPanelProps) {
   const [message, setMessage] = useState('主旋律 Q–T · 其余键控制预设乐句')
   const [instrumentVolumes, setInstrumentVolumes] = useState(DEFAULT_INSTRUMENT_VOLUMES)
+  const [phraseSpeeds, setPhraseSpeeds] = useState(DEFAULT_PHRASE_SPEEDS)
+  const phraseSpeedsRef = useRef(DEFAULT_PHRASE_SPEEDS)
   const nowSeconds = useCallback(() => now?.() ?? performance.now() / 1000, [now])
   const recorder = usePerformanceRecorder(nowSeconds)
   const liveKeys = useRef(new Set<string>())
@@ -144,6 +182,12 @@ export function PlayPanel({
     setInstrumentVolumes((current) => ({ ...current, [instrument]: normalized }))
     audioEngine.setInstrumentVolume(instrument, normalized / 100)
   }, [audioEngine])
+
+  const changePhraseSpeed = useCallback((instrument: AccompanimentInstrument, value: number) => {
+    const normalized = Math.min(150, Math.max(50, value))
+    phraseSpeedsRef.current = { ...phraseSpeedsRef.current, [instrument]: normalized }
+    setPhraseSpeeds(phraseSpeedsRef.current)
+  }, [])
 
   const triggerMelody = useCallback((key: string) => {
     const note = NOTES.find((item) => item.key === key)
@@ -173,6 +217,8 @@ export function PlayPanel({
     const phrase = phraseByKey.get(key)
     if (!phrase || heldPhrases.current.has(key)) return
     const definition = getInstrument(phrase.instrument)
+    const speed = phraseSpeedsRef.current[phrase.instrument] / 100
+    const effectiveBeatMs = Math.round(phrase.beatMs / speed)
     eventSequence += 1
     const eventId = `phrase-${eventSequence}`
     const visualEvent: MusicEvent = {
@@ -188,7 +234,7 @@ export function PlayPanel({
       velocity: 0.82,
       confidence: 1,
       visualPreset: definition.visualPreset,
-      phrase: { key: phrase.key, beatMs: phrase.beatMs, steps: phrase.steps.map((step) => ({ ...step })) },
+      phrase: { key: phrase.key, beatMs: effectiveBeatMs, steps: phrase.steps.map((step) => ({ ...step })) },
     }
     const held: HeldPhrase = { eventId, instrument: phrase.instrument, startedAt: nowSeconds() }
     heldPhrases.current.set(key, held)
@@ -201,7 +247,7 @@ export function PlayPanel({
       if (!heldPhrases.current.has(key)) return
       const phraseStep = phrase.steps[step % phrase.steps.length]
       const midi = phraseStep.midi
-      const stepDuration = phrase.beatMs * phraseStep.beats
+      const stepDuration = effectiveBeatMs * phraseStep.beats
       const audioEvent: MusicEvent = {
         ...visualEvent,
         id: `${eventId}-step-${step}`,
@@ -282,6 +328,7 @@ export function PlayPanel({
               <span>{definition.role}</span><strong>{definition.label}</strong><kbd>{group.keys}</kbd>
               <small>{usesBackupVoice ? '采样不可用 · 使用合成备用音色' : '按住播放预设乐句'}</small>
               <InstrumentVolumeControl instrument={group.instrument} label={definition.label} value={instrumentVolumes[group.instrument]} onChange={changeInstrumentVolume} />
+              <PhraseSpeedControl instrument={group.instrument} label={definition.label} value={phraseSpeeds[group.instrument]} onChange={changePhraseSpeed} />
               <div className="instrument-keymap__touch" aria-label={`${definition.label}预设乐句`}>
                 {PHRASE_KEYS.filter((item) => item.instrument === group.instrument).map((phrase) => (
                   <button

@@ -71,7 +71,7 @@ describe('PlayPanel', () => {
 
     fireEvent.keyDown(window, { key: 'a' })
     vi.advanceTimersByTime(620)
-    expect(audio.playEvent).toHaveBeenCalledTimes(3)
+    expect(audio.playEvent).toHaveBeenCalledTimes(2)
     expect(onVisualEvent.mock.calls[0][0].instrument).toBe('pipa')
     expect(onVisualEvent.mock.calls[0][0].visualPreset).toBe('pipa-burst')
     expect(onVisualEvent.mock.calls[0][0].phrase.steps).toHaveLength(4)
@@ -113,7 +113,7 @@ describe('PlayPanel', () => {
     vi.advanceTimersByTime(620)
 
     expect(audio.stopInstrument).not.toHaveBeenCalled()
-    expect(audio.playEvent).toHaveBeenCalledTimes(3)
+    expect(audio.playEvent).toHaveBeenCalledTimes(2)
     fireEvent.keyUp(window, { key: 'a' })
     expect(audio.stopInstrument).toHaveBeenCalledWith('pipa')
   })
@@ -167,7 +167,7 @@ describe('PlayPanel', () => {
     audio.setInstrumentVolume = vi.fn()
     render(<PlayPanel audioEngine={audio} />)
 
-    expect(screen.getAllByRole('slider')).toHaveLength(6)
+    expect(screen.getAllByRole('slider', { name: /音量/ })).toHaveLength(6)
     expect(screen.getByRole('slider', { name: '古筝音量' })).toHaveValue('90')
     expect(screen.getByRole('slider', { name: '琵琶音量' })).toHaveValue('42')
     expect(screen.getByRole('slider', { name: '笙音量' })).toHaveValue('24')
@@ -175,5 +175,23 @@ describe('PlayPanel', () => {
 
     expect(audio.setInstrumentVolume).toHaveBeenCalledWith('pipa', .35)
     expect(screen.getByText('35%')).toBeInTheDocument()
+  })
+
+  it('lets each accompaniment instrument set a slower phrase tempo before playing', () => {
+    vi.useFakeTimers()
+    const audio = engine()
+    const onVisualEvent = vi.fn()
+    render(<PlayPanel audioEngine={audio} onVisualEvent={onVisualEvent} />)
+
+    expect(screen.getAllByRole('slider', { name: /乐句速度/ })).toHaveLength(5)
+    expect(screen.getByRole('slider', { name: '琵琶乐句速度' })).toHaveValue('75')
+    fireEvent.change(screen.getByRole('slider', { name: '琵琶乐句速度' }), { target: { value: '50' } })
+    fireEvent.keyDown(window, { key: 'a' })
+    vi.advanceTimersByTime(800)
+
+    expect(audio.playEvent).toHaveBeenCalledTimes(2)
+    expect(onVisualEvent.mock.calls[0][0].phrase.beatMs).toBe(520)
+    expect(screen.getByText('0.50×')).toBeInTheDocument()
+    fireEvent.keyUp(window, { key: 'a' })
   })
 })
