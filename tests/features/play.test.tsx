@@ -39,11 +39,13 @@ describe('PlayPanel', () => {
   })
 
   it('maps every accompaniment instrument directly to non-overlapping keys', () => {
+    vi.useFakeTimers()
     const onVisualEvent = vi.fn()
-    render(<PlayPanel audioEngine={engine()} onVisualEvent={onVisualEvent} />)
+    render(<PlayPanel audioEngine={engine()} now={() => 10} onVisualEvent={onVisualEvent} />)
 
     for (const key of ['a', 'z', 'y', 'g', 'b']) {
       fireEvent.keyDown(window, { key })
+      vi.advanceTimersByTime(1)
       fireEvent.keyUp(window, { key })
     }
 
@@ -70,11 +72,11 @@ describe('PlayPanel', () => {
     )
 
     fireEvent.keyDown(window, { key: 'a' })
-    vi.advanceTimersByTime(620)
+    vi.advanceTimersByTime(1_100)
     expect(audio.playEvent).toHaveBeenCalledTimes(2)
     expect(onVisualEvent.mock.calls[0][0].instrument).toBe('pipa')
     expect(onVisualEvent.mock.calls[0][0].visualPreset).toBe('pipa-burst')
-    expect(onVisualEvent.mock.calls[0][0].phrase.steps).toHaveLength(4)
+    expect(onVisualEvent.mock.calls[0][0].phrase.steps).toHaveLength(8)
     expect(vi.mocked(audio.playEvent).mock.calls.every(([event]) => event.phraseStep)).toBe(true)
 
     now = 10.72
@@ -86,12 +88,15 @@ describe('PlayPanel', () => {
   })
 
   it('assigns different pitch-and-rhythm paths to different keys of one instrument', () => {
+    vi.useFakeTimers()
     const onVisualEvent = vi.fn()
-    render(<PlayPanel audioEngine={engine()} onVisualEvent={onVisualEvent} />)
+    render(<PlayPanel audioEngine={engine()} now={() => 10} onVisualEvent={onVisualEvent} />)
 
     fireEvent.keyDown(window, { key: 'a' })
+    vi.advanceTimersByTime(1)
     fireEvent.keyUp(window, { key: 'a' })
     fireEvent.keyDown(window, { key: 's' })
+    vi.advanceTimersByTime(1)
     fireEvent.keyUp(window, { key: 's' })
 
     const [aPhrase, sPhrase] = onVisualEvent.mock.calls.map(([event]) => event.phrase)
@@ -110,7 +115,7 @@ describe('PlayPanel', () => {
     render(<Harness />)
 
     fireEvent.keyDown(window, { key: 'a' })
-    vi.advanceTimersByTime(620)
+    vi.advanceTimersByTime(1_100)
 
     expect(audio.stopInstrument).not.toHaveBeenCalled()
     expect(audio.playEvent).toHaveBeenCalledTimes(2)
@@ -119,6 +124,7 @@ describe('PlayPanel', () => {
   })
 
   it('records every press in time order and returns one score for shared replay', () => {
+    vi.useFakeTimers()
     let now = 10
     const onReplay = vi.fn()
     render(<PlayPanel audioEngine={engine()} now={() => now} onReplay={onReplay} />)
@@ -128,6 +134,8 @@ describe('PlayPanel', () => {
     fireEvent.keyUp(window, { key: 'q' })
     now = 10.42
     fireEvent.keyDown(window, { key: 'a' })
+    now = 10.54
+    vi.advanceTimersByTime(120)
     now = 11.08
     fireEvent.keyUp(window, { key: 'a' })
     fireEvent.click(screen.getByRole('button', { name: '停止录制' }))
@@ -136,12 +144,13 @@ describe('PlayPanel', () => {
     const score = onReplay.mock.calls[0][0]
     const events = score.tracks.flatMap((track: { events: unknown[] }) => track.events)
     expect(events).toHaveLength(2)
-    expect(events.map((event: { startTime: number }) => event.startTime)).toEqual([0, 0.42])
-    expect(events[1].duration).toBe(0.66)
+    expect(events.map((event: { startTime: number }) => event.startTime)).toEqual([0, 0.54])
+    expect(events[1].duration).toBe(0.54)
     expect(score.mode).toBe('play')
   })
 
   it('keeps a missing sample playable through the synthesized backup voice', () => {
+    vi.useFakeTimers()
     const onVisualEvent = vi.fn()
     render(
       <PlayPanel
@@ -155,6 +164,7 @@ describe('PlayPanel', () => {
     expect(pipaButtons).toHaveLength(4)
     expect(pipaButtons.every((button) => !button.hasAttribute('disabled'))).toBe(true)
     fireEvent.pointerDown(pipaButtons[0])
+    vi.advanceTimersByTime(1)
     fireEvent.pointerUp(pipaButtons[0])
     expect(onVisualEvent.mock.calls[0][0].instrument).toBe('pipa')
     fireEvent.click(screen.getByRole('button', { name: '宫 Q' }))
@@ -189,8 +199,10 @@ describe('PlayPanel', () => {
     fireEvent.keyDown(window, { key: 'a' })
     vi.advanceTimersByTime(800)
 
+    expect(audio.playEvent).toHaveBeenCalledTimes(1)
+    vi.advanceTimersByTime(700)
     expect(audio.playEvent).toHaveBeenCalledTimes(2)
-    expect(onVisualEvent.mock.calls[0][0].phrase.beatMs).toBe(520)
+    expect(onVisualEvent.mock.calls[0][0].phrase.beatMs).toBe(714)
     expect(screen.getByText('0.50×')).toBeInTheDocument()
     fireEvent.keyUp(window, { key: 'a' })
   })

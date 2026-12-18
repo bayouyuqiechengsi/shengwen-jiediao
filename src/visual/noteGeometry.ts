@@ -35,6 +35,41 @@ const clamp = (value: number, minimum: number, maximum: number) => (
   Math.min(maximum, Math.max(minimum, value))
 )
 
+interface SpatialLane {
+  x: number
+  y: number
+  timelineY: number
+  scale: number
+  spreadX: number
+  spreadY: number
+  pitchX: number
+  pitchY: number
+  pitchCenter: number
+}
+
+const SPATIAL_LANES: Record<SoundLayerId, SpatialLane> = {
+  guzheng: { x: 600, y: 335, timelineY: 310, scale: 1.48, spreadX: 24, spreadY: 12, pitchX: 70, pitchY: -30, pitchCenter: 70 },
+  pipa: { x: 350, y: 265, timelineY: 245, scale: 1.72, spreadX: 270, spreadY: 110, pitchX: 8, pitchY: -3.5, pitchCenter: 70 },
+  daruan: { x: 310, y: 425, timelineY: 405, scale: 1.84, spreadX: 230, spreadY: 72, pitchX: 6, pitchY: -2.5, pitchCenter: 49 },
+  sheng: { x: 610, y: 560, timelineY: 545, scale: 1.78, spreadX: 470, spreadY: 8, pitchX: 5, pitchY: -1, pitchCenter: 70 },
+  xiao: { x: 610, y: 540, timelineY: 525, scale: 1.34, spreadX: 170, spreadY: 18, pitchX: 5, pitchY: -1.5, pitchCenter: 70 },
+  qing: { x: 930, y: 285, timelineY: 330, scale: 1.76, spreadX: 210, spreadY: 130, pitchX: 4, pitchY: -2, pitchCenter: 75 },
+  melody: { x: 600, y: 335, timelineY: 310, scale: 1.48, spreadX: 24, spreadY: 12, pitchX: 70, pitchY: -30, pitchCenter: 70 },
+  bass: { x: 310, y: 425, timelineY: 405, scale: 1.72, spreadX: 230, spreadY: 72, pitchX: 6, pitchY: -2.5, pitchCenter: 49 },
+  percussion: { x: 930, y: 285, timelineY: 330, scale: 1.7, spreadX: 210, spreadY: 130, pitchX: 4, pitchY: -2, pitchCenter: 75 },
+  sustain: { x: 610, y: 560, timelineY: 545, scale: 1.7, spreadX: 470, spreadY: 8, pitchX: 5, pitchY: -1, pitchCenter: 70 },
+  texture: { x: 610, y: 540, timelineY: 525, scale: 1.4, spreadX: 170, spreadY: 18, pitchX: 5, pitchY: -1.5, pitchCenter: 70 },
+}
+
+function stableNoise(value: string, salt: number) {
+  let hash = 2166136261 ^ salt
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index)
+    hash = Math.imul(hash, 16777619)
+  }
+  return ((hash >>> 0) % 10_000) / 9_999
+}
+
 export function polygonVertices(sides: number, radius: number): Array<[number, number]> {
   return Array.from({ length: sides }, (_, index) => {
     const angle = -Math.PI / 2 + index * (Math.PI * 2 / sides)
@@ -71,24 +106,29 @@ export function projectEvent(
 ): EventProjection {
   const horizon = options.horizon ?? 18
   const depth = clamp(options.age / horizon, 0, 1)
-  const pitchY = pitchToY(event.midi)
+  const lane = SPATIAL_LANES[event.instrument]
+  const pitchOffset = event.midi - lane.pitchCenter
+  const jitterX = (stableNoise(event.id, 17) - .5) * lane.spreadX
+  const jitterY = (stableNoise(event.id, 53) - .5) * lane.spreadY
   if (options.view === 'timeline') {
     return {
       x: 1120 - depth * 1040,
-      y: pitchY,
-      scale: 0.82 - depth * 0.24,
-      opacity: 0.95 - depth * 0.72,
+      y: clamp(lane.timelineY + pitchOffset * lane.pitchY + jitterY * .45, 62, 568),
+      scale: lane.scale * (.88 - depth * .3),
+      opacity: 0.96 - depth * 0.68,
       depth,
     }
   }
 
-  const nearX = clamp(600 + (event.midi - 66) * 24, 220, 980)
-  const nearY = clamp(pitchY + 120, 250, 560)
+  const nearX = clamp(lane.x + pitchOffset * lane.pitchX + jitterX, 115, 1085)
+  const nearY = clamp(lane.y + pitchOffset * lane.pitchY + jitterY, 90, 560)
+  const farX = 600 + (lane.x - 600) * .3
+  const farY = 125 + (lane.y - 320) * .22
   return {
-    x: nearX + (600 - nearX) * depth,
-    y: nearY + (125 - nearY) * depth,
-    scale: 1 - depth * 0.74,
-    opacity: 0.96 - depth * 0.76,
+    x: nearX + (farX - nearX) * depth,
+    y: nearY + (farY - nearY) * depth,
+    scale: lane.scale * (1 - depth * .62),
+    opacity: 0.98 - depth * 0.7,
     depth,
   }
 }

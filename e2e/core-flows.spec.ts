@@ -27,10 +27,26 @@ test('desktop core creation, analysis, AI disclosure, and export flows', async (
   await page.keyboard.down('a')
   await page.waitForTimeout(620)
   await expect(page.locator('.phrase-trace__route')).toBeVisible()
-  await expect(page.locator('.phrase-trace__point.is-accent').first()).toBeVisible()
+  await expect(page.locator('.phrase-trace--pipa')).toBeVisible()
+  await expect(page.locator('.phrase-glyph--pipa.is-accent').first()).toBeVisible()
   await page.keyboard.up('a')
   await expect(page.getByText(/琵琶 · 乐句完成/)).toBeVisible()
   await page.screenshot({ path: 'test-results/qa-phrase-path.png', fullPage: true })
+
+  for (const [key, instrument] of [['z', 'daruan'], ['y', 'sheng'], ['g', 'xiao'], ['b', 'qing']] as const) {
+    await page.keyboard.down(key)
+    await page.waitForTimeout(220)
+    await expect(page.locator(`.phrase-trace--${instrument}`).last()).toBeVisible()
+    await expect(page.locator(`.phrase-glyph--${instrument}`).last()).toBeVisible()
+    await page.keyboard.up(key)
+  }
+  await page.keyboard.press('q')
+  await page.keyboard.press('t')
+  await page.screenshot({ path: 'test-results/qa-instrument-grammar.png', fullPage: true })
+  await page.getByRole('button', { name: 'TIMELINE' }).click()
+  await expect(page.locator('.visual-stage')).toHaveAttribute('data-view', 'timeline')
+  await page.screenshot({ path: 'test-results/qa-instrument-timeline.png', fullPage: true })
+  await page.getByRole('button', { name: 'FRONT' }).click()
 
   await page.getByRole('button', { name: '开始录制' }).click()
   await page.keyboard.press('q')

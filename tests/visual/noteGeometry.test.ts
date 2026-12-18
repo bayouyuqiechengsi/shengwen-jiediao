@@ -72,13 +72,54 @@ describe('note geometry', () => {
   it('projects elapsed time into depth in Front and into a distinct horizontal Timeline view', () => {
     const recentFront = projectEvent(baseEvent, { age: 0.2, view: 'front' })
     const oldFront = projectEvent(baseEvent, { age: 12, view: 'front' })
+    const recentTimeline = projectEvent(baseEvent, { age: 0.2, view: 'timeline' })
     const oldTimeline = projectEvent(baseEvent, { age: 12, view: 'timeline' })
 
     expect(oldFront.scale).toBeLessThan(recentFront.scale)
     expect(oldFront.opacity).toBeLessThan(recentFront.opacity)
     expect(oldFront.y).toBeLessThan(recentFront.y)
-    expect(oldTimeline.x).toBeLessThan(recentFront.x)
+    expect(oldTimeline.x).toBeLessThan(recentTimeline.x)
     expect(oldTimeline).not.toEqual(oldFront)
+  })
+
+  it('composes each instrument in a readable stage zone instead of stacking every event at center', () => {
+    const pipa = projectEvent({ ...baseEvent, id: 'pipa-zone', instrument: 'pipa', midi: 70 }, { age: 0, view: 'front' })
+    const sheng = projectEvent({ ...baseEvent, id: 'sheng-zone', instrument: 'sheng', midi: 70 }, { age: 0, view: 'front' })
+    const qing = projectEvent({ ...baseEvent, id: 'qing-zone', instrument: 'qing', midi: 75 }, { age: 0, view: 'front' })
+
+    expect(pipa.x).toBeLessThan(520)
+    expect(qing.x).toBeGreaterThan(760)
+    expect(sheng.y).toBeGreaterThanOrEqual(540)
+    expect(Math.min(pipa.scale, sheng.scale, qing.scale)).toBeGreaterThan(1.6)
+  })
+
+  it('keeps the sheng background layer in the lower quarter in Timeline view too', () => {
+    const sheng = { ...baseEvent, id: 'sheng-timeline-zone', instrument: 'sheng' as const, midi: 70 }
+    const recent = projectEvent(sheng, { age: 0, view: 'timeline' })
+    const older = projectEvent(sheng, { age: 9, view: 'timeline' })
+
+    expect(recent.y).toBeGreaterThanOrEqual(535)
+    expect(older.y).toBe(recent.y)
+    expect(older.x).toBeLessThan(recent.x)
+  })
+
+  it('spreads guzheng pitches diagonally from low-left to high-right', () => {
+    const low = projectEvent({ ...baseEvent, id: 'guzheng-low', midi: 66 }, { age: 0, view: 'front' })
+    const high = projectEvent({ ...baseEvent, id: 'guzheng-high', midi: 75 }, { age: 0, view: 'front' })
+
+    expect(low.x).toBeLessThan(360)
+    expect(low.y).toBeGreaterThan(430)
+    expect(high.x).toBeGreaterThan(900)
+    expect(high.y).toBeLessThan(210)
+  })
+
+  it('places the xiao breath lane one quarter up from the bottom', () => {
+    const xiao = projectEvent({ ...baseEvent, id: 'xiao-lower-quarter', instrument: 'xiao', midi: 70 }, { age: 0, view: 'front' })
+    const timelineXiao = projectEvent({ ...baseEvent, id: 'xiao-lower-quarter', instrument: 'xiao', midi: 70 }, { age: 0, view: 'timeline' })
+
+    expect(xiao.y).toBeGreaterThanOrEqual(525)
+    expect(xiao.y).toBeLessThanOrEqual(550)
+    expect(timelineXiao.y).toBeGreaterThanOrEqual(515)
   })
 
   it('grows a sustained note from now to its onset, then moves the completed channel away', () => {

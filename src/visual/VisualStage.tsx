@@ -1,5 +1,5 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import type { MusicEvent } from '../domain/music'
+import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import type { MusicEvent, SoundLayerId } from '../domain/music'
 import { animateAttackRing, animateInstrumentEvent } from './instrumentAnimations'
 import { buildNoteGeometry, durationWindow, projectEvent, type EventProjection } from './noteGeometry'
 import { buildPhraseTrace } from './phraseGeometry'
@@ -10,6 +10,14 @@ export interface VisualStageProps {
   events: readonly MusicEvent[]
   view?: StageView
   title?: string
+}
+
+const PHRASE_RADIUS: Partial<Record<SoundLayerId, number>> = {
+  pipa: 82,
+  daruan: 92,
+  sheng: 44,
+  xiao: 72,
+  qing: 78,
 }
 
 function InstrumentTexture({ event, size }: { event: MusicEvent; size: number }) {
@@ -50,24 +58,170 @@ function InstrumentTexture({ event, size }: { event: MusicEvent; size: number })
   }
 }
 
+function smoothPhrasePath(points: ReadonlyArray<{ x: number; y: number }>) {
+  if (!points.length) return ''
+  if (points.length === 1) return `M ${points[0].x} ${points[0].y}`
+  let path = `M ${points[0].x} ${points[0].y}`
+  for (let index = 1; index < points.length - 1; index += 1) {
+    const point = points[index]
+    const next = points[index + 1]
+    path += ` Q ${point.x} ${point.y} ${(point.x + next.x) / 2} ${(point.y + next.y) / 2}`
+  }
+  const last = points.at(-1)!
+  return `${path} T ${last.x} ${last.y}`
+}
+
+function linearPhrasePath(points: ReadonlyArray<{ x: number; y: number }>) {
+  return points.map((point, index) => `${index ? 'L' : 'M'} ${point.x} ${point.y}`).join(' ')
+}
+
+function rollingWavePoints(phase: number, lane: number) {
+  const halfWidth = 780
+  const segments = 72
+  return Array.from({ length: segments + 1 }, (_, index) => {
+    const progress = index / segments
+    const x = -halfWidth + progress * halfWidth * 2
+    const envelope = .62 + .38 * Math.sin(progress * Math.PI)
+    const y = lane
+      + Math.sin(progress * Math.PI * 5.2 + phase) * 22 * envelope
+      + Math.sin(progress * Math.PI * 11 - phase * .64) * 7
+    return { x: Number(x.toFixed(2)), y: Number(y.toFixed(2)) }
+  })
+}
+
+function rollingWavePath(points: ReadonlyArray<{ x: number; y: number }>) {
+  return points.map((point, index) => `${index ? 'L' : 'M'} ${point.x} ${point.y}`).join(' ')
+}
+
+function PhrasePointGlyph({
+  instrument,
+  x,
+  y,
+  accent,
+  index,
+  positionClass,
+}: {
+  instrument: SoundLayerId
+  x: number
+  y: number
+  accent: number
+  index: number
+  positionClass: string
+}) {
+  const scale = .72 + Math.min(1.7, accent) * .24
+  const transform = `translate(${x} ${y}) rotate(${index * 17}) scale(${scale})`
+  const emphasis = accent > 1.1 ? ' is-accent' : ''
+
+  switch (instrument) {
+    case 'pipa':
+      return (
+        <g className={`phrase-trace__point phrase-glyph phrase-glyph--pipa${emphasis} ${positionClass}`} transform={transform}>
+          {[0, 120, 240].map((rotation) => <polygon key={rotation} points="0,-9 4,-2 0,5 -4,-2" transform={`rotate(${rotation}) translate(0 -3)`} />)}
+          {accent > 1.1 && <circle className="phrase-glyph__echo" r="13" />}
+        </g>
+      )
+    case 'daruan':
+      return (
+        <g className={`phrase-trace__point phrase-glyph phrase-glyph--daruan${emphasis} ${positionClass}`} transform={transform}>
+          <ellipse rx="10" ry="4.5" /><ellipse rx="16" ry="7.5" /><circle r="2.6" />
+        </g>
+      )
+    case 'sheng':
+      return (
+        <g className={`phrase-trace__point phrase-glyph phrase-glyph--sheng${emphasis} ${positionClass}`} transform={`translate(${x} ${y}) scale(${scale})`}>
+          {[-6, 0, 6].map((offset, pipeIndex) => <rect key={offset} x={offset - 1.7} y={-8 - pipeIndex * 3} width="3.4" height={16 + pipeIndex * 5} rx="1.7" />)}
+        </g>
+      )
+    case 'xiao':
+      return (
+        <g className={`phrase-trace__point phrase-glyph phrase-glyph--xiao${emphasis} ${positionClass}`} transform={`translate(${x} ${y}) rotate(${index % 2 ? -14 : 14}) scale(${scale})`}>
+          <path d="M -13 4 C -7 -11 7 -11 13 4" /><path d="M -9 8 C -4 -2 4 -2 9 8" />
+        </g>
+      )
+    case 'qing':
+      return (
+        <g className={`phrase-trace__point phrase-glyph phrase-glyph--qing${emphasis} ${positionClass}`} transform={transform}>
+          <circle r="8" /><circle r="15" />
+          {[0, 90, 180, 270].map((rotation) => <line key={rotation} x1="0" y1="-18" x2="0" y2="-24" transform={`rotate(${rotation})`} />)}
+        </g>
+      )
+    default:
+      return <circle className={`phrase-trace__point${emphasis} ${positionClass}`} cx={x} cy={y} r={2.4 + accent * 1.8} />
+  }
+}
+
+function PhraseCursor({ instrument, x, y }: { instrument: SoundLayerId; x: number; y: number }) {
+  switch (instrument) {
+    case 'pipa':
+      return <polygon className="phrase-trace__cursor phrase-trace__cursor--pipa" points="0,-8 6,0 0,8 -6,0" transform={`translate(${x} ${y})`} />
+    case 'daruan':
+      return <ellipse className="phrase-trace__cursor phrase-trace__cursor--daruan" cx={x} cy={y} rx="11" ry="5" />
+    case 'sheng':
+      return <g className="phrase-trace__cursor phrase-trace__cursor--sheng" transform={`translate(${x} ${y})`}><rect x="-7" y="-9" width="4" height="18" rx="2" /><rect x="1" y="-13" width="4" height="26" rx="2" /></g>
+    case 'xiao':
+      return <path className="phrase-trace__cursor phrase-trace__cursor--xiao" d={`M ${x - 13} ${y + 3} Q ${x} ${y - 13} ${x + 13} ${y + 3}`} />
+    case 'qing':
+      return <circle className="phrase-trace__cursor phrase-trace__cursor--qing" cx={x} cy={y} r="11" />
+    default:
+      return <circle className="phrase-trace__cursor" cx={x} cy={y} r="5.6" />
+  }
+}
+
 function PhraseTrace({ event, elapsed, size }: { event: MusicEvent; elapsed: number; size: number }) {
   if (!event.phrase) return null
-  const trace = buildPhraseTrace(event.phrase, Math.min(elapsed, event.duration), 44 + size * .38)
+  const radius = PHRASE_RADIUS[event.instrument] ?? 44 + size * .38
+  const trace = buildPhraseTrace(event.phrase, Math.min(elapsed, event.duration), radius)
+  const visiblePoints = trace.points.slice(-8)
   const pentagon = trace.vertices.map((point) => `${point.x},${point.y}`).join(' ')
+  const path = event.instrument === 'xiao' ? smoothPhrasePath(visiblePoints) : linearPhrasePath(visiblePoints)
+  const variant = event.phrase.key.charCodeAt(0) % 3
+  const rotation = event.instrument === 'xiao' ? 0 : (variant - 1) * 7
+  const phraseStyle = { '--phrase-rotation': `${rotation}deg` } as CSSProperties
+  const xiaoWaves = event.instrument === 'xiao'
+    ? [
+        rollingWavePoints(elapsed * 2.25 + variant * .8, -16),
+        rollingWavePoints(elapsed * 1.7 + variant * 1.2, 0),
+        rollingWavePoints(elapsed * 1.28 + variant * .55, 17),
+      ]
+    : []
   return (
-    <g className="phrase-trace">
+    <g className={`phrase-trace phrase-trace--${event.instrument} phrase-trace--variant-${variant}`} style={phraseStyle}>
+      {event.instrument === 'xiao' && (
+        <g className="phrase-wave-field" aria-hidden="true">
+          {xiaoWaves.map((wave, waveIndex) => (
+            <g className="phrase-wave-field__lane" key={waveIndex}>
+              <path d={rollingWavePath(wave)} />
+              <g className="phrase-wave-particles">
+                {wave.filter((_, index) => index % 4 === waveIndex).map((point, pointIndex) => (
+                  <circle
+                    key={pointIndex}
+                    cx={point.x}
+                    cy={point.y}
+                    r={waveIndex === 1 ? 1.8 : 1.2}
+                  />
+                ))}
+              </g>
+            </g>
+          ))}
+        </g>
+      )}
       <polygon className="phrase-trace__field" points={pentagon} />
-      <path className="phrase-trace__route" d={trace.path} />
-      {trace.points.map((point, index) => (
-        <circle
+      {event.instrument === 'daruan' && <path className="phrase-trace__route phrase-trace__route--underlay" d={path} />}
+      {event.instrument === 'sheng' && <path className="phrase-trace__route phrase-trace__route--parallel" d={path} transform="translate(0 -5)" />}
+      {event.instrument === 'xiao' && <path className="phrase-trace__route phrase-trace__route--breath" d={path} transform="translate(0 6)" />}
+      <path className="phrase-trace__route" d={path} />
+      {visiblePoints.map((point, index) => (
+        <PhrasePointGlyph
           key={`${point.time}-${index}`}
-          className={`phrase-trace__point${point.accent > 1.1 ? ' is-accent' : ''}${index === 0 ? ' is-start' : ''}${index === trace.points.length - 1 ? ' is-end' : ''}`}
-          cx={point.x}
-          cy={point.y}
-          r={2.4 + point.accent * 1.8}
+          instrument={event.instrument}
+          x={point.x}
+          y={point.y}
+          accent={point.accent}
+          index={index}
+          positionClass={`${index === 0 ? 'is-start' : ''}${index === visiblePoints.length - 1 ? ' is-end' : ''}`}
         />
       ))}
-      <circle className="phrase-trace__cursor" cx={trace.current.x} cy={trace.current.y} r="5.6" />
+      <PhraseCursor instrument={event.instrument} x={trace.current.x} y={trace.current.y} />
     </g>
   )
 }
@@ -136,8 +290,8 @@ function EventTrace({ event, age, view }: { event: MusicEvent; age: number; view
           ) : (
             <InstrumentTexture event={event} size={geometry.size} />
           )}
-          <circle className="visual-event__core" r="2.7" />
-          {showAttack && <circle ref={attackRef} className="visual-event__attack" r={geometry.size * .72} />}
+          {!event.phrase && <circle className="visual-event__core" r="2.7" />}
+          {showAttack && !event.phrase && <circle ref={attackRef} className="visual-event__attack" r={geometry.size * .72} />}
         </g>
       </g>
     </Fragment>

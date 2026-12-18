@@ -107,6 +107,30 @@ describe('TimeSliceManager', () => {
     expect(container.querySelector('.visual-event__duration-path')).toBeNull()
   })
 
+  it('lets the xiao breath field roll across the full stage width', () => {
+    const xiaoPhrase = {
+      ...event(20, 0),
+      instrument: 'xiao' as const,
+      duration: 8,
+      visualPreset: 'xiao-breath',
+      phrase: {
+        key: 'g', beatMs: 714,
+        steps: Array.from({ length: 8 }, (_, index) => ({
+          midi: [66, 68, 70, 73, 75, 73, 70, 66][index],
+          beats: 1,
+          accent: index === 0 ? 1.2 : .8,
+        })),
+      },
+    }
+    const { container } = render(createElement(VisualStage, { events: [xiaoPhrase] }))
+
+    const waves = [...container.querySelectorAll<SVGPathElement>('.phrase-wave-field path')]
+    const particles = [...container.querySelectorAll<SVGCircleElement>('.phrase-wave-particles circle')]
+    expect(waves).toHaveLength(3)
+    expect(waves.every((wave) => (wave.getAttribute('d')?.length ?? 0) > 900)).toBe(true)
+    expect(particles.length).toBeGreaterThan(40)
+  })
+
   it('uses different visual grammars for analyzed bass, percussion, sustain, and texture', () => {
     const channels = ['bass', 'percussion', 'sustain', 'texture'] as const
     const analysisEvents = channels.map((instrument, index) => ({

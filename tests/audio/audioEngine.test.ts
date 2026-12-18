@@ -68,7 +68,7 @@ describe('AudioEngine', () => {
     await expect(engine.playEvent(event)).resolves.toBe(true)
   })
 
-  it('adds an audible phrase voice to every non-melody preset step', async () => {
+  it('does not double a decoded phrase sample with a competing synth voice', async () => {
     const backend = makeBackend() as AudioBackend & { playPhraseVoice: ReturnType<typeof vi.fn> }
     backend.playPhraseVoice = vi.fn()
     const engine = createAudioEngine({ backend })
@@ -78,7 +78,7 @@ describe('AudioEngine', () => {
     await engine.playEvent({ ...event, id: 'phrase-step', instrument: 'pipa', phraseStep: true } as MusicEvent)
 
     expect(backend.playSample).toHaveBeenCalledTimes(1)
-    expect(backend.playPhraseVoice).toHaveBeenCalledTimes(1)
+    expect(backend.playPhraseVoice).not.toHaveBeenCalled()
   })
 
   it('uses the phrase voice when an instrument sample cannot be decoded', async () => {

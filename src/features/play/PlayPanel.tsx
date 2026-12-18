@@ -25,27 +25,44 @@ interface PhraseKey {
   instrument: Exclude<InstrumentId, 'guzheng'>
   label: string
   steps: readonly PhraseStep[]
-  beatMs: number
 }
 
+function makePhrase(notes: readonly number[], beats: readonly number[], accents: readonly number[]): PhraseStep[] {
+  if (notes.length !== 8 || beats.length !== 8 || accents.length !== 8) {
+    throw new Error('Accompaniment phrases must contain exactly eight notes')
+  }
+  return notes.map((midi, index) => ({ midi, beats: beats[index], accent: accents[index] }))
+}
+
+const PIPA_BEATS = [1, .5, .5, 1, 1, .5, .5, 3] as const
+const PIPA_ACCENTS = [1.34, .7, 1.04, .72, .86, .68, 1.08, .92] as const
+const BASS_BEATS = [1, 1, 1, 1, 1, 1, 1, 1] as const
+const BASS_ACCENTS = [1.36, .7, 1.02, .72, 1.14, .68, .88, 1.18] as const
+const PAD_BEATS = [2, 2, 2, 2, 2, 2, 2, 2] as const
+const PAD_ACCENTS = [1.12, .72, .9, .68, 1.04, .7, .88, .82] as const
+const BREATH_BEATS = [1, 1, 1, 1, 1, 1, 1, 1] as const
+const BREATH_ACCENTS = [.96, .9, .94, .92, 1, .91, .95, .93] as const
+const QING_BEATS = [1, 1, 2, 4, 1, 1, 2, 4] as const
+const QING_ACCENTS = [1.28, .58, .82, .56, 1.08, .54, .76, .68] as const
+
 const PHRASE_KEYS: readonly PhraseKey[] = [
-  { key: 'a', instrument: 'pipa', label: '轮指', beatMs: 260, steps: [{ midi: 66, beats: 1, accent: 1.6 }, { midi: 70, beats: 1, accent: .72 }, { midi: 73, beats: .5, accent: 1.18 }, { midi: 70, beats: 1, accent: .78 }] },
-  { key: 's', instrument: 'pipa', label: '扫弦', beatMs: 230, steps: [{ midi: 73, beats: 1.5, accent: 1.7 }, { midi: 70, beats: .5, accent: .7 }, { midi: 68, beats: .5, accent: .86 }, { midi: 66, beats: 1, accent: 1.24 }] },
-  { key: 'd', instrument: 'pipa', label: '挑轮', beatMs: 190, steps: [{ midi: 66, beats: .5, accent: 1.45 }, { midi: 73, beats: 1, accent: .76 }, { midi: 70, beats: .5, accent: 1.2 }, { midi: 75, beats: 1.5, accent: .9 }] },
-  { key: 'f', instrument: 'pipa', label: '滚奏', beatMs: 160, steps: [{ midi: 68, beats: .5, accent: 1.25 }, { midi: 70, beats: .5, accent: .78 }, { midi: 73, beats: .5, accent: .92 }, { midi: 75, beats: 1, accent: 1.55 }] },
-  { key: 'z', instrument: 'daruan', label: '低音型一', beatMs: 420, steps: [{ midi: 49, beats: 1.5, accent: 1.7 }, { midi: 56, beats: .5, accent: .68 }, { midi: 53, beats: 1, accent: 1.15 }, { midi: 51, beats: 1, accent: .82 }] },
-  { key: 'x', instrument: 'daruan', label: '低音型二', beatMs: 380, steps: [{ midi: 49, beats: 1, accent: 1.5 }, { midi: 53, beats: 1, accent: .75 }, { midi: 56, beats: 2, accent: 1.3 }, { midi: 53, beats: .5, accent: .7 }] },
-  { key: 'c', instrument: 'daruan', label: '切分低音', beatMs: 320, steps: [{ midi: 56, beats: .5, accent: 1.25 }, { midi: 49, beats: 1.5, accent: 1.65 }, { midi: 53, beats: .5, accent: .72 }, { midi: 51, beats: 1, accent: 1.05 }] },
-  { key: 'v', instrument: 'daruan', label: '行进低音', beatMs: 300, steps: [{ midi: 49, beats: 1, accent: 1.4 }, { midi: 51, beats: 1, accent: .8 }, { midi: 53, beats: 1, accent: 1.08 }, { midi: 56, beats: 1, accent: .9 }] },
-  { key: 'y', instrument: 'sheng', label: '和声云一', beatMs: 680, steps: [{ midi: 66, beats: 2, accent: 1.45 }, { midi: 73, beats: 1, accent: .78 }, { midi: 70, beats: 1.5, accent: 1.12 }] },
-  { key: 'u', instrument: 'sheng', label: '和声云二', beatMs: 620, steps: [{ midi: 70, beats: 1, accent: 1.28 }, { midi: 75, beats: 2.5, accent: 1.52 }, { midi: 73, beats: .5, accent: .72 }] },
-  { key: 'i', instrument: 'sheng', label: '和声云三', beatMs: 590, steps: [{ midi: 66, beats: 1.5, accent: 1.35 }, { midi: 70, beats: .5, accent: .74 }, { midi: 75, beats: 2, accent: 1.58 }] },
-  { key: 'g', instrument: 'xiao', label: '气息句一', beatMs: 500, steps: [{ midi: 66, beats: 1.5, accent: 1.35 }, { midi: 68, beats: .5, accent: .68 }, { midi: 70, beats: 1, accent: .92 }, { midi: 73, beats: 2, accent: 1.42 }] },
-  { key: 'h', instrument: 'xiao', label: '气息句二', beatMs: 540, steps: [{ midi: 73, beats: 2, accent: 1.5 }, { midi: 70, beats: 1, accent: .76 }, { midi: 68, beats: .5, accent: .7 }, { midi: 66, beats: 1.5, accent: 1.18 }] },
-  { key: 'j', instrument: 'xiao', label: '回声句', beatMs: 610, steps: [{ midi: 66, beats: 1, accent: 1.25 }, { midi: 73, beats: 2, accent: 1.55 }, { midi: 70, beats: 1.5, accent: .84 }] },
-  { key: 'b', instrument: 'qing', label: '清磬', beatMs: 720, steps: [{ midi: 72, beats: 1, accent: 1.7 }, { midi: 79, beats: 3, accent: .75 }] },
-  { key: 'n', instrument: 'qing', label: '双磬', beatMs: 600, steps: [{ midi: 72, beats: 1, accent: 1.65 }, { midi: 75, beats: .5, accent: .72 }, { midi: 79, beats: 2.5, accent: 1.3 }] },
-  { key: 'm', instrument: 'qing', label: '远磬', beatMs: 820, steps: [{ midi: 79, beats: 2.5, accent: 1.55 }, { midi: 72, beats: 1.5, accent: .7 }] },
+  { key: 'a', instrument: 'pipa', label: '轮指', steps: makePhrase([66, 70, 73, 70, 68, 70, 73, 66], PIPA_BEATS, PIPA_ACCENTS) },
+  { key: 's', instrument: 'pipa', label: '扫弦', steps: makePhrase([73, 75, 73, 70, 68, 70, 68, 66], PIPA_BEATS, PIPA_ACCENTS) },
+  { key: 'd', instrument: 'pipa', label: '挑轮', steps: makePhrase([66, 73, 70, 75, 73, 70, 68, 66], PIPA_BEATS, PIPA_ACCENTS) },
+  { key: 'f', instrument: 'pipa', label: '滚奏', steps: makePhrase([68, 70, 73, 75, 73, 70, 68, 66], PIPA_BEATS, PIPA_ACCENTS) },
+  { key: 'z', instrument: 'daruan', label: '低音型一', steps: makePhrase([49, 54, 56, 54, 51, 49, 44, 42], BASS_BEATS, BASS_ACCENTS) },
+  { key: 'x', instrument: 'daruan', label: '低音型二', steps: makePhrase([42, 49, 51, 54, 49, 51, 49, 42], BASS_BEATS, BASS_ACCENTS) },
+  { key: 'c', instrument: 'daruan', label: '切分低音', steps: makePhrase([49, 49, 56, 54, 51, 54, 49, 42], BASS_BEATS, BASS_ACCENTS) },
+  { key: 'v', instrument: 'daruan', label: '行进低音', steps: makePhrase([42, 44, 46, 49, 51, 49, 46, 42], BASS_BEATS, BASS_ACCENTS) },
+  { key: 'y', instrument: 'sheng', label: '和声云一', steps: makePhrase([66, 70, 73, 70, 68, 70, 73, 66], PAD_BEATS, PAD_ACCENTS) },
+  { key: 'u', instrument: 'sheng', label: '和声云二', steps: makePhrase([70, 73, 75, 73, 70, 68, 73, 66], PAD_BEATS, PAD_ACCENTS) },
+  { key: 'i', instrument: 'sheng', label: '和声云三', steps: makePhrase([66, 73, 70, 75, 73, 70, 68, 66], PAD_BEATS, PAD_ACCENTS) },
+  { key: 'g', instrument: 'xiao', label: '气息句一', steps: makePhrase([66, 68, 70, 73, 75, 73, 70, 66], BREATH_BEATS, BREATH_ACCENTS) },
+  { key: 'h', instrument: 'xiao', label: '气息句二', steps: makePhrase([73, 75, 73, 70, 68, 70, 68, 66], BREATH_BEATS, BREATH_ACCENTS) },
+  { key: 'j', instrument: 'xiao', label: '回声句', steps: makePhrase([66, 70, 73, 70, 75, 73, 68, 66], BREATH_BEATS, BREATH_ACCENTS) },
+  { key: 'b', instrument: 'qing', label: '清磬', steps: makePhrase([73, 80, 75, 73, 80, 75, 73, 66], QING_BEATS, QING_ACCENTS) },
+  { key: 'n', instrument: 'qing', label: '双磬', steps: makePhrase([73, 75, 80, 75, 73, 68, 73, 66], QING_BEATS, QING_ACCENTS) },
+  { key: 'm', instrument: 'qing', label: '远磬', steps: makePhrase([80, 75, 73, 68, 75, 73, 68, 66], QING_BEATS, QING_ACCENTS) },
 ] as const
 
 const PHRASE_GROUPS: ReadonlyArray<{ instrument: Exclude<InstrumentId, 'guzheng'>; keys: string }> = [
@@ -57,6 +74,9 @@ const PHRASE_GROUPS: ReadonlyArray<{ instrument: Exclude<InstrumentId, 'guzheng'
 ]
 
 const DEGREE_BY_STEP: readonly ScaleDegree[] = ['gong', 'shang', 'jue', 'zhi', 'yu']
+const PENTATONIC_PITCH_CLASSES = new Set([1, 3, 6, 8, 10])
+const MASTER_BPM = 84
+const GRID_DIVISIONS = 4
 const EMPTY_DISABLED_INSTRUMENTS: readonly InstrumentId[] = []
 const DEFAULT_INSTRUMENT_VOLUMES: Record<InstrumentId, number> = {
   guzheng: 90,
@@ -73,6 +93,30 @@ const DEFAULT_PHRASE_SPEEDS: Record<AccompanimentInstrument, number> = {
   sheng: 75,
   xiao: 75,
   qing: 75,
+}
+
+export function quantizeMidiToPentatonic(midi: number) {
+  for (let distance = 0; distance <= 6; distance += 1) {
+    for (const candidate of distance ? [midi + distance, midi - distance] : [midi]) {
+      if (PENTATONIC_PITCH_CLASSES.has((candidate % 12 + 12) % 12)) return candidate
+    }
+  }
+  return midi
+}
+
+export function quantizedPhraseSteps(steps: readonly PhraseStep[], speedPercent: number): PhraseStep[] {
+  const speed = Math.max(.5, Math.min(1.5, speedPercent / 100))
+  return steps.map((step) => ({
+    ...step,
+    midi: quantizeMidiToPentatonic(step.midi),
+    beats: Math.max(.25, Math.round((step.beats / speed) * GRID_DIVISIONS) / GRID_DIVISIONS),
+  }))
+}
+
+export function nextRhythmGridTime(nowSeconds: number, originSeconds: number, bpm = MASTER_BPM) {
+  const gridSeconds = 60 / bpm / GRID_DIVISIONS
+  const gridIndex = Math.max(0, Math.ceil((nowSeconds - originSeconds) / gridSeconds - 1e-6))
+  return originSeconds + gridIndex * gridSeconds
 }
 
 function InstrumentVolumeControl({
@@ -121,7 +165,7 @@ function PhraseSpeedControl({
         type="range"
         min="50"
         max="150"
-        step="5"
+        step="25"
         value={value}
         aria-label={`${label}乐句速度`}
         onChange={(event) => onChange(instrument, Number(event.currentTarget.value))}
@@ -144,6 +188,9 @@ interface HeldPhrase {
   eventId: string
   instrument: Exclude<InstrumentId, 'guzheng'>
   startedAt: number
+  started: boolean
+  down: boolean
+  startTimer?: ReturnType<typeof window.setTimeout>
   timer?: ReturnType<typeof window.setTimeout>
 }
 
@@ -162,6 +209,7 @@ export function PlayPanel({
   const [phraseSpeeds, setPhraseSpeeds] = useState(DEFAULT_PHRASE_SPEEDS)
   const phraseSpeedsRef = useRef(DEFAULT_PHRASE_SPEEDS)
   const nowSeconds = useCallback(() => now?.() ?? performance.now() / 1000, [now])
+  const rhythmOrigin = useRef(nowSeconds())
   const recorder = usePerformanceRecorder(nowSeconds)
   const liveKeys = useRef(new Set<string>())
   const heldPhrases = useRef(new Map<string, HeldPhrase>())
@@ -213,12 +261,29 @@ export function PlayPanel({
     setMessage(`古筝主旋律 · ${note.label}`)
   }, [audioEngine, disabledInstruments, recorder.record])
 
+  const finishPhrase = useCallback((key: string) => {
+    const held = heldPhrases.current.get(key)
+    if (!held) return
+    if (held.startTimer) window.clearTimeout(held.startTimer)
+    if (held.timer) window.clearTimeout(held.timer)
+    const duration = Number(Math.max(0.08, nowSeconds() - held.startedAt).toFixed(3))
+    heldPhrases.current.delete(key)
+    audioEngine.stopInstrument(held.instrument)
+    if (held.started) {
+      recorder.updateDuration(held.eventId, duration)
+      onVisualEventEndRef.current?.(held.eventId, duration)
+      setMessage(`${getInstrument(held.instrument).label} · 乐句完成 ${duration.toFixed(2)}s`)
+    }
+  }, [audioEngine, nowSeconds, recorder.updateDuration])
+
   const startPhrase = useCallback((key: string) => {
     const phrase = phraseByKey.get(key)
     if (!phrase || heldPhrases.current.has(key)) return
     const definition = getInstrument(phrase.instrument)
-    const speed = phraseSpeedsRef.current[phrase.instrument] / 100
-    const effectiveBeatMs = Math.round(phrase.beatMs / speed)
+    const beatMs = Math.round(60_000 / MASTER_BPM)
+    const normalizedSteps = quantizedPhraseSteps(phrase.steps, phraseSpeedsRef.current[phrase.instrument])
+    const pressedAt = nowSeconds()
+    const scheduledAt = nextRhythmGridTime(pressedAt, rhythmOrigin.current)
     eventSequence += 1
     const eventId = `phrase-${eventSequence}`
     const visualEvent: MusicEvent = {
@@ -227,55 +292,64 @@ export function PlayPanel({
       instrument: phrase.instrument,
       startTime: 0,
       duration: 30,
-      midi: phrase.steps[0].midi,
+      midi: normalizedSteps[0].midi,
       pitch: '预设乐句',
-      frequency: 440 * 2 ** ((phrase.steps[0].midi - 69) / 12),
+      frequency: 440 * 2 ** ((normalizedSteps[0].midi - 69) / 12),
       scaleDegree: 'gong',
       velocity: 0.82,
       confidence: 1,
       visualPreset: definition.visualPreset,
-      phrase: { key: phrase.key, beatMs: effectiveBeatMs, steps: phrase.steps.map((step) => ({ ...step })) },
+      phrase: { key: phrase.key, beatMs, steps: normalizedSteps },
     }
-    const held: HeldPhrase = { eventId, instrument: phrase.instrument, startedAt: nowSeconds() }
+    const held: HeldPhrase = { eventId, instrument: phrase.instrument, startedAt: scheduledAt, started: false, down: true }
     heldPhrases.current.set(key, held)
-    recorder.record(visualEvent)
-    onVisualEventRef.current?.(visualEvent)
-    setMessage(`${definition.label} · ${phrase.label}（松键结束）`)
+    setMessage(`${definition.label} · ${phrase.label}（等待下一 1/16 拍）`)
 
-    let step = 0
-    const playStep = () => {
-      if (!heldPhrases.current.has(key)) return
-      const phraseStep = phrase.steps[step % phrase.steps.length]
-      const midi = phraseStep.midi
-      const stepDuration = effectiveBeatMs * phraseStep.beats
-      const audioEvent: MusicEvent = {
-        ...visualEvent,
-        id: `${eventId}-step-${step}`,
-        duration: Math.max(0.14, stepDuration / 1000 * 0.92),
-        midi,
-        frequency: 440 * 2 ** ((midi - 69) / 12),
-        scaleDegree: DEGREE_BY_STEP[step % DEGREE_BY_STEP.length],
-        velocity: Math.min(1, .52 + phraseStep.accent * .28),
-        phraseStep: true,
+    const beginPhrase = () => {
+      const active = heldPhrases.current.get(key)
+      if (!active) return
+      active.started = true
+      active.startedAt = nowSeconds()
+      recorder.record(visualEvent)
+      onVisualEventRef.current?.(visualEvent)
+      setMessage(`${definition.label} · ${phrase.label}（已对齐 ${MASTER_BPM} BPM）`)
+
+      let step = 0
+      const playStep = () => {
+        const current = heldPhrases.current.get(key)
+        if (!current) return
+        if (!current.down && step > 0) {
+          finishPhrase(key)
+          return
+        }
+        const phraseStep = normalizedSteps[step % normalizedSteps.length]
+        const midi = phraseStep.midi
+        const stepDuration = beatMs * phraseStep.beats
+        const audioEvent: MusicEvent = {
+          ...visualEvent,
+          id: `${eventId}-step-${step}`,
+          duration: Math.max(0.14, stepDuration / 1000 * 0.92),
+          midi,
+          frequency: 440 * 2 ** ((midi - 69) / 12),
+          scaleDegree: DEGREE_BY_STEP[step % DEGREE_BY_STEP.length],
+          velocity: Math.min(1, .52 + phraseStep.accent * .28),
+          phraseStep: true,
+        }
+        void audioEngine.playEvent(audioEvent)
+        step += 1
+        current.timer = window.setTimeout(playStep, stepDuration)
       }
-      void audioEngine.playEvent(audioEvent)
-      step += 1
-      held.timer = window.setTimeout(playStep, stepDuration)
+      playStep()
     }
-    playStep()
-  }, [audioEngine, nowSeconds, phraseByKey, recorder.record])
+    held.startTimer = window.setTimeout(beginPhrase, Math.max(0, (scheduledAt - pressedAt) * 1_000))
+  }, [audioEngine, finishPhrase, nowSeconds, phraseByKey, recorder.record])
 
   const stopPhrase = useCallback((key: string) => {
     const held = heldPhrases.current.get(key)
     if (!held) return
-    if (held.timer) window.clearTimeout(held.timer)
-    const duration = Number(Math.max(0.08, nowSeconds() - held.startedAt).toFixed(3))
-    heldPhrases.current.delete(key)
-    audioEngine.stopInstrument(held.instrument)
-    recorder.updateDuration(held.eventId, duration)
-    onVisualEventEndRef.current?.(held.eventId, duration)
-    setMessage(`${getInstrument(held.instrument).label} · 乐句完成 ${duration.toFixed(2)}s`)
-  }, [audioEngine, nowSeconds, recorder.updateDuration])
+    held.down = false
+    if (held.started) finishPhrase(key)
+  }, [finishPhrase])
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -300,13 +374,23 @@ export function PlayPanel({
     return () => {
       window.removeEventListener('keydown', handleKeyDown)
       window.removeEventListener('keyup', handleKeyUp)
-      for (const [key] of heldPhrases.current) stopPhrase(key)
+      for (const held of heldPhrases.current.values()) {
+        if (held.startTimer) window.clearTimeout(held.startTimer)
+        if (held.timer) window.clearTimeout(held.timer)
+        audioEngine.stopInstrument(held.instrument)
+      }
+      heldPhrases.current.clear()
     }
-  }, [phraseByKey, startPhrase, stopPhrase, triggerMelody])
+  }, [audioEngine, phraseByKey, startPhrase, stopPhrase, triggerMelody])
 
   return (
     <section className="play-panel" aria-label="自由演奏">
       <div className="instrument-bank" aria-label="键盘音色映射">
+        <section className="rhythm-master" aria-label="统一节拍与调式">
+          <span>统一节拍</span><strong>{MASTER_BPM} BPM</strong>
+          <div className="rhythm-master__ticks" aria-hidden="true"><i /><i /><i /><i /></div>
+          <small>伴奏统一到 1/16 拍点 · F♯宫五声</small>
+        </section>
         <article
           className="instrument-keymap instrument-keymap--melody"
           data-instrument="guzheng"
@@ -326,7 +410,7 @@ export function PlayPanel({
               style={{ '--instrument-color': definition.color } as CSSProperties}
             >
               <span>{definition.role}</span><strong>{definition.label}</strong><kbd>{group.keys}</kbd>
-              <small>{usesBackupVoice ? '采样不可用 · 使用合成备用音色' : '按住播放预设乐句'}</small>
+              <small>{usesBackupVoice ? '采样不可用 · 使用合成备用音色' : '按住播放八音背景乐句'}</small>
               <InstrumentVolumeControl instrument={group.instrument} label={definition.label} value={instrumentVolumes[group.instrument]} onChange={changeInstrumentVolume} />
               <PhraseSpeedControl instrument={group.instrument} label={definition.label} value={phraseSpeeds[group.instrument]} onChange={changePhraseSpeed} />
               <div className="instrument-keymap__touch" aria-label={`${definition.label}预设乐句`}>

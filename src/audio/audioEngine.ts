@@ -88,6 +88,7 @@ class ToneBackend implements AudioBackend {
     const player = new Tone.Player(sample as AudioBuffer).connect(this.outputFor(instrument))
     player.playbackRate = 2 ** ((event.midi - baseMidi) / 12)
     player.volume.value = -18 + event.velocity * 15
+    player.fadeIn = instrument === 'xiao' ? 0.055 : 0.012
     player.fadeOut = Math.min(0.12, event.duration / 2)
     this.transientPlayers.set(player, instrument)
     player.start(undefined, 0, Math.max(0.08, event.duration))
@@ -240,7 +241,7 @@ export function createAudioEngine(options: { backend?: AudioBackend } = {}): Aud
       const sample = samples.get(instrument)
       const hasSample = Boolean(sample) && !failed.has(instrument)
       if (hasSample) backend.playSample(sample, event, BASE_MIDI[instrument])
-      if (event.phraseStep) backend.playPhraseVoice(event)
+      if (event.phraseStep && !hasSample) backend.playPhraseVoice(event)
       return hasSample || Boolean(event.phraseStep)
     },
     async playBuffer(url, offset = 0) {
