@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { analyzeUpload, type ActivityDatum, type AnalysisResult } from '../../audio/uploadAnalyzer'
 import { saveProject } from '../../audio/projectStore'
 import type { InstrumentId, Score, SoundLayerId } from '../../domain/music'
+import { publicAsset } from '../../lib/publicAsset'
 import { InstrumentDonut } from './InstrumentDonut'
 
 function activityFromReference(score: Score): ActivityDatum[] {
@@ -26,7 +27,7 @@ function activityFromReference(score: Score): ActivityDatum[] {
 }
 
 async function defaultReferenceLoader(): Promise<AnalysisResult> {
-  const response = await fetch('/data/reference-score.json')
+  const response = await fetch(publicAsset('data/reference-score.json'))
   if (!response.ok) throw new Error('默认曲数据加载失败')
   const score = await response.json() as Score
   return {
@@ -41,7 +42,7 @@ async function defaultReferenceLoader(): Promise<AnalysisResult> {
     },
     activity: activityFromReference(score),
     score,
-    audioUrl: '/audio/reference/chunjiang-huayueye.mp3',
+    audioUrl: publicAsset('audio/reference/chunjiang-huayueye.mp3'),
   }
 }
 
